@@ -27,7 +27,7 @@ def mat(n):
     b = next(x for x in m.node_tree.nodes if x.type == 'BSDF_PRINCIPLED')
     a = m.node_tree.nodes.new('ShaderNodeVertexColor'); a.layer_name = 'Color'
     m.node_tree.links.new(a.outputs[0], b.inputs['Base Color'])
-    r = dict(matte=.85, soft=.95, cloud=1, leaf=.8, gloss=.12, crystal=.15, glow=.5)[n]
+    r = dict(matte=.85, soft=.95, terrain=.9, gloss=.12, crystal=.15, glow=.5)[n]
     b.inputs['Roughness'].default_value = r
     if n in ('glow', 'crystal'):
         m.node_tree.links.new(a.outputs[0], b.inputs['Emission Color'])
@@ -102,7 +102,7 @@ class M:
         e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); d = e.to_mesh()
         V = np.array([v.co[:] for v in d.vertices]); F = [tuple(p.vertices) for p in d.polygons]
         e.to_mesh_clear(); bpy.data.objects.remove(o); return s.raw(V, F, col, m)
-    def make(s, name, origin=(0, 0, 0), parent=None, ao=1., aod=1.2, ground=False, scale=1):
+    def make(s, name, origin=(0, 0, 0), parent=None, ao=1., aod=1.2, ground=False, scale=1, tag=False):
         V, F, C, mi, smo = [], [], [], [], []; names = []; k = 0
         for v, f, c, m, sh in s.p:
             if m not in names: names.append(m)
@@ -131,7 +131,7 @@ class M:
                     if hit[0] is not None: h += (1-hit[3]/aod)*.6+.4
                     elif ground and w.z < 0 and b[2]/-w.z < aod: h += .7
                 occ[i] = h/len(D)
-            g = (1-np.clip(occ*ao, 0, .85))[:, None]; C = C*(g*(1+.12*(1-g)*np.array([1, .2, .6])))
+            g = (1-np.clip(occ*ao, 0, .85))[:, None]; C = np.concatenate([C[:, :2], g], 1) if tag else C*(g*(1+.12*(1-g)*np.array([1, .2, .6])))
         at = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')
         at.data.foreach_set('color', np.concatenate([np.clip(C, 0, 1), np.ones((len(C), 1))], 1).ravel()); me.color_attributes.active_color = at
         o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o)
@@ -157,7 +157,7 @@ def hero():
     ey = M()
     for q in (-1, 1):
         ey.ball((q*.175, 1.12, .372), (.074, .108, .05), DK, 'gloss', 3, (-.08, q*.38, 0))
-        ey.ball((q*.175+.022, 1.165, .419), (.026, .032, .014), WH, 'glow', 2); ey.ball((q*.175-.02, 1.075, .421), (.014, .016, .008), '#ffd9a0', 'glow', 1)
+        ey.ball((q*.175, 1.105, .394), (.05, .07, .034), '#7a3f12', 'gloss', 3, (-.08, q*.38, 0)); ey.ball((q*.178, 1.112, .404), (.03, .046, .03), '#0a0610', 'gloss', 2, (-.08, q*.38, 0)); ey.ball((q*.175+.022, 1.165, .419), (.026, .032, .014), WH, 'glow', 2); ey.ball((q*.175-.02, 1.075, .421), (.014, .016, .008), '#ffd9a0', 'glow', 1)
     ey.make('h_eyes', (0, 1.12, .37), H, 0)
     for q, n in ((-1, 'R'), (1, 'L')):
         pts = [(q*(.2+.62*math.sin(t*1.25)), 1.36+.52*math.sin(t*2.2)-.12*t, -.03-.1*t) for t in np.linspace(0, 1, 16)]
@@ -180,10 +180,10 @@ PAL = [dict(g='#6fcb3f', g2='#a6e24a', g3='#3f9f4a', path='#f1d08a', soil='#a865
 def outline(p, a):
     q = p['ph']; return p['r']*(1+.06*np.sin(2*a+q[0])+.045*np.sin(3*a+q[1])+.025*np.sin(5*a+q[2]))
 def land(p):
-    c = PAL[p['w']]; r = p['r']; tier = p['kind'] == 'tier'; n = int(max(56, r*13)); A = np.arange(n)/n*math.tau; R = outline(p, A); o = p['id']*3.7
+    c = PAL[p['w']]; r = p['r']; tier = p['kind'] == 'tier'; n = int(max(84, r*20)); A = np.arange(n)/n*math.tau; R = outline(p, A); o = p['id']*3.7
     ca, sa = np.cos(A), np.sin(A); rows, tag = [], []
     def ring(k, y, t): rows.append(np.stack([R*k*ca, np.broadcast_to(y, n).astype(float), R*k*sa], 1)); tag.extend([t]*n)
-    nt = max(8, int(r*2.6))
+    nt = max(8, int(r*2.2))
     for i in range(nt): ring((i+.02)/nt*.95, 0, 0)
     for k, y in ((.97, -.03), (.99, -.1), (1.005, -.24)): ring(k, y, 0)
     drip = .32+.3*np.abs(np.sin(A*r*1.35+2*np.sin(A*3+o)))+.12*np.sin(A*5+o)
@@ -191,7 +191,7 @@ def land(p):
     if tier:
         for y in (-.9, -1.2, -1.5, -1.9): ring(.965+(.02 if y < -1.3 else 0), y, 2)
     else:
-        dep = r*1.05+1.5; m = 22
+        dep = r*1.05+1.5; m = 40
         for i in range(m+1):
             t = i/m; ring(max(.004, .95*(1-t**1.5)**.9), -.75-dep*t, 2)
     V = np.concatenate(rows); T = np.array(tag); Y = V[:, 1].copy()
@@ -200,70 +200,38 @@ def land(p):
     k = T == 2; rad = np.array([1.]); w = V[k]
     if not tier:
         d = (-w[:, 1]-.75)/dep; an = np.arctan2(w[:, 2], w[:, 0]); st = np.stack([w[:, 0], w[:, 1]*.35, w[:, 2]], 1)
-        big = ns(st, 3.2/r, o); med = ns(w, .75, o); step = np.floor(d*7+big*1.2)
-        s = 1+(.42*big+.2*med+.09*np.where(step % 2 == 0, 1, -1))*sm(0, .12, d)
-        w[:, 0] *= s; w[:, 2] *= s; w[:, 1] += (.8*med+1.3*big*d)*sm(0, .2, d); V[k] = w
+        big = ns(st, 2.6/r, o); med = ns(st, .55, o); rid = 1-2*np.abs(ns(st, .9, o+9)); fine = 1-2*np.abs(ns(w, 2.1, o+3)); step = (d*6+big*1.6+.3*med) % 1
+        led = sm(.0, .25, step)*sm(1., .7, step)
+        s = 1+(.55*big+.26*med+.13*rid+.05*fine+.13*(led-.5))*sm(0, .1, d)
+        w[:, 0] *= s; w[:, 2] *= s; w[:, 0] += big*r*.22*d; w[:, 1] += (.6*med+1.6*big*d+.35*rid)*sm(0, .2, d); V[k] = w
     F = [(j*n+i, j*n+(i+1) % n, (j+1)*n+(i+1) % n, (j+1)*n+i) for j in range(len(rows)-1) for i in range(n)]
     F.append(tuple(range(n))[::-1])
     def col(V):
-        a, b = ns(V, .22, o), ns(V, 1.1, o+5)
-        C = mix(mix(c['g'], c['g2'], sm(-.15, .45, a+.4*b)), c['g3'], sm(.1, .6, -a+.3*b)*.75)
-        C = mix(C, c['g2'], sm(.86, .98, pl)*.6)
+        b = ns(V, 1.1, o+5); w = np.zeros(len(V))
         if not tier:
             dd = np.full(len(V), 9.)
             for q in p['path']:
                 ux, uz = math.cos(q), math.sin(q); al = V[:, 0]*ux+V[:, 2]*uz; pe = np.abs(-V[:, 0]*uz+V[:, 2]*ux+.45*np.sin(al*.9+o)*sm(0, 3, al))
                 dd = np.where(al > 0, np.minimum(dd, pe), dd)
-            dd = np.minimum(dd, np.hypot(V[:, 0], V[:, 2])-.7); C = mix(C, c['path'], sm(1.0, .6, dd+.25*b)*(pl < .97)*.9)
-        C = mix(C, c['g3'], (T == 1)*.45)
-        lay = .5+.5*np.sin(V[:, 1]*2.3+2*a); rk = mix(mix(c['r1'], c['r2'], sm(-1, -(r+2), V[:, 1])), c['soil'], sm(-1.9, -1.0, V[:, 1])); rk = rk*(.82+.3*lay+.25*b)[:, None]
-        return np.where((T == 2)[:, None], rk, C)
-    M().raw(V, F, col).make(f"land_{p['id']}", (0, 0, 0), None, .75, 2.2)
+            dd = np.minimum(dd, np.hypot(V[:, 0], V[:, 2])-.7); w = sm(1.05, .55, dd+.3*b)*(pl < .97)
+        return np.stack([w, (T == 2)*1., np.ones(len(V))], 1)       # yol, kaya, ortam gölgesi
+    M().raw(V, F, col, 'terrain').make(f"land_{p['id']}", (0, 0, 0), None, .8, 2.4, tag=True)
 
 # ------------------------------------------------------------------ Süsler
 def props():
-    # kiraz çiçekli tombul ağaç
-    t = M().tube([(0, -.1, 0), (.03, .5, 0), (.1, 1., .03), (.06, 1.6, 0)], [.26, .17, .14, .1], '#8a5640', n=10)
-    t.tube([(.08, .95, .03), (.35, 1.35, .1), (.5, 1.6, .1)], [.09, .07, .05], '#8a5640', n=8)
-    can = [((0, 2.1, 0), .8), ((.62, 1.9, .15), .55), ((-.6, 1.95, -.1), .58), ((.05, 1.95, .6), .55), ((0, 1.95, -.6), .55), ((.15, 2.7, .05), .55)]
-    t.blob(can, lambda V: mix(mix('#ff7fa5', '#ffd0dc', sm(1.6, 3, V[:, 1]+.6*ns(V, 1.8))), '#ff9e7a', sm(.1, .6, ns(V, .9, 4))*.6), .11, smooth=3)
-    V, F, N2 = [], [], []; r = random.Random(5)      # binlerce taç yaprağı kümesi
-    for (cx, cy, cz), q in can:
-        for i in range(int(520*q*q)):
-            z = 1-2*(i+.5)/int(520*q*q); a = i*2.39996; k = math.sqrt(1-z*z); d = np.array([k*math.cos(a), z, k*math.sin(a)]); P = np.array([cx, cy, cz])+d*q*r.uniform(.9, 1.12)
-            if any(np.linalg.norm(P-np.array(c2)) < q2*.86 for c2, q2 in can): continue
-            u = np.cross(d, [r.uniform(-1, 1), r.uniform(-1, 1), r.uniform(-1, 1)]); u /= np.linalg.norm(u); w = np.cross(d, u); s2 = r.uniform(.09, .15); b = len(V); t0 = d*s2*.55
-            V += [P-u*s2, P+w*s2*.62+t0, P+u*s2*1.1+t0*1.3, P-w*s2*.62+t0]; F.append((b, b+1, b+2, b+3))
-    t.raw(V, F, lambda V: mix(mix('#f2668f', '#ffe3ea', sm(1.5, 3.1, V[:, 1]+.9*ns(V, 2.2))), '#ffb08c', sm(.15, .6, ns(V, 1.3, 4))*.5), 'leaf')
-    t.make('tree', ao=.8, aod=.9)
     k = M().lathe([(.001, 0), (.2, 0), (.16, .3), (.14, .7), (.2, .9)], '#fff0d8', n=16)
     k.lathe([(.16, .72), (.6, .74), (.86, .84), (.88, .95), (.74, 1.17), (.45, 1.33), (.2, 1.39), (.001, 1.4)], lambda V: mix('#ff5a4a', '#ffe6cf', sm(.86, .78, V[:, 1])), 'soft', 32)
     for a, h, q, s in ((0, 1.38, 0, .16), (.4, 1.21, .6, .12), (1.7, 1.24, .54, .14), (2.9, 1.18, .64, .11), (4.1, 1.23, .56, .15), (5.3, 1.2, .62, .12)): k.ball((q*math.cos(a), h, q*math.sin(a)), (s, .05, s), WH, 'soft', 2)
     k.make('mushroom', ao=.8, aod=.6, ground=True)
-    def wr(V): return V*(1+.28*ns(V, 1.3, 2))[:, None]
-    M().ball((0, .22, 0), (.6, .42, .5), lambda V: mix('#8f8aa0', '#cfc8d2', sm(0, .6, V[:, 1])), sub=3, warp=wr).ball((.5, .1, .25), (.27, .22, .25), '#a39db0', sub=2, warp=wr).make('rock', ao=.7, aod=.5, ground=True)
     for i, (c1, c2) in enumerate((('#ffffff', '#ffc93a'), ('#ff6f91', '#ffe27a'), ('#8f7bff', '#ffe27a'))):
         f = M().tube([(0, 0, 0), (.02, .14, 0), (0, .3, .02)], [.014, .012, .01], '#4fa548', n=5)
         for j in range(6): a = j/6*math.tau; f.ball((.075*math.cos(a), .31, .075*math.sin(a)), (.06, .016, .038), c1, 'soft', 1, (0, -a, 0))
         f.ball((0, .322, 0), (.042, .028, .042), c2, 'soft', 1); f.make(f'flower{i}', ao=0)
-    V, F = [], []
-    for j in range(5):
-        a = j*2.4; l = .22+.1*(j % 3)/2; x, z = .06*math.cos(a), .06*math.sin(a); ux, uz = -math.sin(a)*.022, math.cos(a)*.022; b = len(V)
-        for t, wd in ((0, 1), (.5, .8)): V += [(x*(1+t*1.2)-ux*wd, l*t, z*(1+t*1.2)-uz*wd), (x*(1+t*1.2)+ux*wd, l*t, z*(1+t*1.2)+uz*wd)]
-        V.append((x*2.6, l, z*2.6)); F += [(b, b+1, b+3, b+2), (b+2, b+3, b+4)]
-    M().raw(V, F, lambda V: mix('#8a8a8a', '#ffffff', sm(0, .28, V[:, 1])), 'soft').make('grass', ao=0)
     # kristaller
     g = M()
     for x, z, h, r, tx, tz in ((0, 0, 2.3, .36, .05, .04), (.42, .1, 1.5, .25, -.05, -.35), (-.4, .12, 1.25, .23, .1, .38), (.05, .42, 1.05, .2, .4, 0), (-.1, -.4, 1.35, .22, -.33, .1)):
         g.gem((x, -.1, z), h, r, lambda V: mix('#7a4bff', '#7ff6ff', sm(0, 1.9, V[:, 1]+.25*V[:, 0])), (tx, 0, tz))
     g.ball((0, 0, 0), (.8, .18, .75), '#6b5bc4', sub=2); g.make('crystal', ao=.5, aod=.6)
-    c = M()
-    def br(p, d, l, r, k):
-        q = p+d*l; c.tube([p, p+d*l*.5+np.array([0, .03, 0]), q], [r, r*.85, r*.7], lambda V: mix('#ff6fb1', '#ffd3ec', sm(.2, 1.5, V[:, 1])), 'soft', 8)
-        if k == 0: c.ball(q, r*1.25, '#fff1a8', 'glow', 1); return
-        for j in range(3 if k == 2 else 2):
-            a = rng.uniform(0, 6.28); e = d+np.array([math.cos(a), .35, math.sin(a)])*.75; br(q, e/np.linalg.norm(e), l*.75, r*.72, k-1)
-    br(np.array([0, -.05, 0]), np.array([0, 1., 0]), .55, .1, 2); c.make('coral', ao=.5, aod=.3)
     # taş kemer
     a = M()
     for i in range(13):
@@ -271,15 +239,6 @@ def props():
     for q in (-1, 1): a.box((q*2.1, .3, 0), (.85, .95, 1.), '#9a86dd', bev=.1); a.gem((q*2.1, .75, .1), .1, .1, '#7ff6ff')
     a.gem((0, 3.2, 0), 1., .24, '#8ff8ff'); a.make('arch', ao=.7, aod=.8, ground=True)
     # fırtına
-    d = M()
-    def tw(p, d0, l, r, k):
-        P = [p]; e = d0
-        for i in range(4): e = e+np.array([rng.uniform(-.35, .35), .05, rng.uniform(-.35, .35)]); e = e/np.linalg.norm(e); P.append(P[-1]+e*l/4)
-        d.tube(P, list(np.linspace(r, r*.45, 5)), lambda V: mix('#4d4260', '#a18a9c', sm(0, 3, V[:, 1])), n=8)
-        if k:
-            for j in range(2): a = rng.uniform(0, 6.28); f = e+np.array([math.cos(a), .2, math.sin(a)]); tw(P[2+j], f/np.linalg.norm(f), l*.68, r*.55, k-1)
-        else: d.ball(P[-1], (.17, .1, .17), '#ffb65c', 'soft', 2)
-    tw(np.array([0, -.1, 0]), np.array([.1, 1, 0]), 1.7, .2, 2); d.make('deadtree', ao=.5, aod=.4)
     q = M(); y = 0
     for i, (h, r) in enumerate(((.5, .52), (.45, .45), (.5, .4), (.35, .43))): q.box((.05*math.sin(i*2), y+h/2, .04*math.cos(i*3)), (r*1.7, h*.98, r*1.7), ('#8a87a8', '#76739a', '#9b98b6', '#6b6890')[i], bev=.1, e=(0, i*.5, .03*(i % 2))); y += h
     q.box((0, 1.25, .36), (.1, .34, .05), '#7fe8ff', 'glow', .015); q.make('pillar', ao=.7, aod=.6, ground=True)
@@ -316,25 +275,9 @@ def props():
     for y in (2.65, 3.9): f.ball((0, y, 1.03-.03*(y-2.6)), (.17, .24, .08), '#ffdc86', 'glow', 2)
     f.make('lantern', ao=.75, aod=1.1, ground=True)
     M().ball((0, 0, 0), .5, '#ffd267', 'glow', 3).make('lampcore', ao=0)
-    # bulut zeminler
-    def cloud(name, c1, c2, seed, ring=None, up=0):
-        r = random.Random(seed); b = [((0, -.5, 0), (1.95, .5, 1.95))]
-        for i in range(9): a = i/9*math.tau+r.uniform(-.1, .1); q = r.uniform(.5, .68); b.append(((1.72*math.cos(a), -.5+up, 1.72*math.sin(a)), (q, q*.86, q)))
-        for i in range(5): a = i/5*math.tau; b.append(((.9*math.cos(a), -.95, .9*math.sin(a)), r.uniform(.5, .8)))
-        for i in range(34): a, z = i*2.4, -.35-.75*(i/34); k = 2.15-1.1*(i/34); q = r.uniform(.2, .36); b.append(((k*math.cos(a), z, k*math.sin(a)), q))
-        m = M().blob(b, lambda V: mix(c2, c1, sm(-1.3, -.1, V[:, 1])), .1, 'cloud', smooth=3)
-        if ring:
-            P = [(k*.1*math.cos(k*.62), .05, k*.1*math.sin(k*.62)) for k in range(1, 15)]; m.tube(P, [.05]+[.09]*12+[.05], ring, 'glow', 8, .5)
-        m.make(name, ao=.55, aod=1)
-    cloud('puff', '#ffffff', '#dbe6ff', 1); cloud('bounce', '#ffc2d4', '#ff7fa8', 2, '#ffe27a'); cloud('fade', '#9d97bd', '#4c4770', 3, None)
-    cloud('move', '#c9f3ff', '#6fb0f0', 4, '#ffffff'); cloud('bridge', '#fff2c4', '#ffb667', 5)
-    for i in range(3):                               # karnabahar dokulu kümülüsler
-        r = random.Random(20+i); b = []
-        for j in range(8):
-            x = (j-3.5)*.62; q = (1.0-abs(j-3.5)*.17)*r.uniform(.8, 1.15); c = np.array([x*1.25, q*.35, r.uniform(-.5, .5)]); b.append((c, (q, q*.85, q)))
-            for k in range(15):
-                z = r.uniform(-.1, 1); a = r.uniform(0, 6.28); e = math.sqrt(1-z*z); b.append((c+q*.86*np.array([e*math.cos(a), z*.85, e*math.sin(a)]), q*r.uniform(.2, .4)))
-        M().blob(b, lambda V: mix('#c3d0f2', '#ffffff', sm(-.5, .9, V[:, 1])), .17, 'cloud', smooth=1).make(f'sky{i}', ao=.5, aod=.8)
+    # zıplatan bulutun ışık halkası (bulut gövdeleri oyunda hacimli çizilir)
+    P = [(k*.1*math.cos(k*.62), .05, k*.1*math.sin(k*.62)) for k in range(1, 15)]
+    M().tube(P, [.02]+[.045]*12+[.02], '#ffd98a', 'glow', 8, .5).make('ring', ao=0)
     # kıvılcım: yuvarlatılmış yıldız
     V, F = [], []; n = 40
     for y, k in ((0, .001), (.13, .3), (.115, .75), (0, 1), (-.115, .75), (-.13, .3), (0, .001)):
@@ -361,15 +304,17 @@ def props():
     b.make('balloon', ao=.4, aod=1)
 
 hero(); props()
+bpy.ops.import_scene.gltf(filepath=f'{HERE}/nature.glb')
 for p in LV['solids']:
     if p['kind'] in ('land', 'tier'): land(p)
 print('köşe', sum(len(o.data.vertices) for o in bpy.data.objects if o.type == 'MESH'))
-bpy.ops.export_scene.gltf(filepath=f'{ROOT}/models.glb', export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_texcoords=False, export_animations=False)
+bpy.ops.export_scene.gltf(filepath=f'{ROOT}/models.glb', export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_texcoords=True, export_animations=False)
 # .blend dosyasında modeller yan yana dursun
 x = 0
 for o in list(bpy.data.objects):
     if o.parent: continue
     if o.name.startswith('land_'):
         p = LV['solids'][int(o.name[5:])]; o.location = (p['x'], -p['z']+40, p['y'])
+    elif o.name.split('_')[0] in ('ash', 'oak', 'aspen', 'bare'): o.location = (['ash', 'oak', 'aspen', 'bare'].index(o.name.split('_')[0])*7-10, -60, 0)
     elif o.name != 'hero': x += 6; o.location = ((x % 48)-24, -10-(x//48)*8, 0)
 bpy.ops.wm.save_as_mainfile(filepath=f'{HERE}/bulut_feneri.blend', compress=True)

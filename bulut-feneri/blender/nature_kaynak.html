@@ -1,0 +1,12 @@
+<script type="importmap">{"imports":{"three":"/nm/three/build/three.module.min.js","three/addons/":"/nm/three/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';import{Tree}from'/nm/@dgreenheck/ez-tree/build/ez-tree.es.js';import{GLTFLoader}from'three/addons/loaders/GLTFLoader.js';import{DRACOLoader}from'three/addons/loaders/DRACOLoader.js';import{GLTFExporter}from'three/addons/exporters/GLTFExporter.js';
+const S=new T.Scene(),info={};
+const add=(name,g,mn)=>{const m=new T.Mesh(g,new T.MeshStandardMaterial({name:mn}));m.name=name;S.add(m)};
+const mk=(name,preset,h,o)=>{const t=new Tree();t.loadPreset(preset);o(t.options);t.generate();const bb=new T.Box3().setFromObject(t);const k=h/bb.max.y;for(const[q,mm]of[['b',t.branchesMesh],['l',t.leavesMesh]]){const g=mm.geometry.clone();for(const a in g.attributes)if(!['position','normal','uv'].includes(a))g.deleteAttribute(a);if(!g.attributes.position?.count)continue;g.scale(k,k,k);add(name+'_'+q,g,q=='b'?'bark':'leaves');info[name+q]=[g.attributes.position.count,g.index?.count/3]}};
+const lo=(o,c0,c1,n,sz)=>{o.branch.levels=2;o.branch.sections={0:9,1:6,2:4,3:3};o.branch.segments={0:9,1:5,2:3,3:3};o.branch.children={0:c0,1:c1,2:0};o.leaves.count=n;o.leaves.size=sz;o.leaves.sizeVariance=.5};
+mk('ash','Ash Medium',4.4,o=>lo(o,9,6,13,5.4));mk('oak','Oak Medium',4,o=>lo(o,9,6,12,5.2));mk('aspen','Aspen Medium',3.4,o=>lo(o,14,3,9,3.6));mk('bare','Oak Medium',3.6,o=>{lo(o,8,6,2,3.2)});
+const d=new DRACOLoader();d.setDecoderPath('/nm/three/examples/jsm/libs/draco/gltf/');const L=new GLTFLoader();L.setDRACOLoader(d);
+for(const i of[1,2,3]){const g=await L.loadAsync('/nm/@dgreenheck/ez-tree/src/app/public/rock'+i+'.glb');g.scene.updateMatrixWorld(true);g.scene.traverse(m=>{if(m.isMesh){const q=m.geometry.clone().applyMatrix4(m.matrixWorld);q.computeBoundingBox();const b=q.boundingBox;const k=1.3/(b.max.x-b.min.x);q.scale(k,k,k);q.computeBoundingBox();q.translate(0,-q.boundingBox.min.y-.18,0);add('rock'+i,q,'scan');info['rock'+i]=[q.attributes.position.count,q.boundingBox.max.y-q.boundingBox.min.y]}})}
+const r=await new GLTFExporter().parseAsync(S,{binary:true});const u=new Uint8Array(r);let s='';for(let i=0;i<u.length;i+=30000)s+=String.fromCharCode(...u.subarray(i,i+30000));self.OUT=btoa(s);self.INFO=info;
+</script>
