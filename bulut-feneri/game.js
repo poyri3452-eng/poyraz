@@ -47,12 +47,13 @@ const REV = `uniform vec4 uL[3];uniform vec3 uH;uniform float uT;
 float reveal(vec3 p){vec4 l=p.z>-86.5?uL[0]:p.z>-186.?uL[1]:uL[2];float d=distance(p.xz,l.xz);
 return max(1.-smoothstep(l.w-7.,l.w,d),(1.-smoothstep(2.5,6.,distance(p,uH)))*.8);}`;
 // ---- fotoğraf dokuları
-const TX = {}, TL = new T.TextureLoader(), TF = { tG: 'grass_c', tGn: 'grass_n', tD: 'path_c', tDn: 'path_n', tR: 'rock_c', tRn: 'rock_n', tP: 'wall_c', tPn: 'wall_n', bark: 'bark_c', barkN: 'bark_n', ash: 'ash', oak: 'oak', aspen: 'aspen', scan: 'scan_c', scanN: 'scan_n' };
-const texReady = Promise.all(Object.entries(TF).map(async ([k, f]) => { const t = await TL.loadAsync(`tex/${f}.${['ash', 'oak', 'aspen'].includes(k) ? 'webp' : 'jpg'}`); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = touch ? 2 : 8; if (!/n$|N$/.test(k)) t.colorSpace = T.SRGBColorSpace; if (/^(ash|oak|aspen|scan)/.test(k)) t.flipY = false; TX[k] = { value: t }; }));
-const GP = [['#2c4510', '#86a838', '#c4b56a'], ['#1f463c', '#6fb091', '#c4d6a8'], ['#3b3c1c', '#9c944c', '#d6bb70']]; // çim: dip, uç, kuru
-function patch(m, { live = false, sway = 0, grow = false, detail = false, terrain = false, w = 0, leaf = false } = {}) {
+const TX = {}, TL = new T.TextureLoader(), TF = { tG: 'grass_c', tGn: 'grass_n', tD: 'path_c', tDn: 'path_n', tR: 'rock_c', tRn: 'rock_n', tP: 'wall_c', tPn: 'wall_n', bark: 'bark_c', barkN: 'bark_n', ash: 'ash', oak: 'oak', aspen: 'aspen' };
+const PL = ['fern', 'celandine', 'gazania', 'periwinkle'], PBR = ['cws', 'jsw', 'thatch', 'planks', 'tiles', 'wall', 'mossa', 'mossb', 'stump', 'barrel', 'crate', 'brass', ...PL]; // malzeme adı b_/x_/p_ + doku
+const PT = {}; const texReady = Promise.all(Object.entries(TF).map(async ([k, f]) => { const t = await TL.loadAsync(`tex/${f}.${['ash', 'oak', 'aspen'].includes(k) ? 'webp' : 'jpg'}`); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = touch ? 2 : 8; if (!/n$|N$/.test(k)) t.colorSpace = T.SRGBColorSpace; if (/^(ash|oak|aspen)/.test(k)) t.flipY = false; TX[k] = { value: t }; }).concat(PBR.flatMap(k => ['c', 'n'].map(async e => { const t = await TL.loadAsync(`tex/${k}_${e}.${e === 'c' && PL.includes(k) && k !== 'periwinkle' ? 'webp' : 'jpg'}`); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = touch ? 2 : 8; t.flipY = false; if (e === 'c') t.colorSpace = T.SRGBColorSpace; PT[k + e] = t; }))));
+const GP = [['#4a6320', '#8ea343', '#c9b975'], ['#33604a', '#7cb093', '#c9d3a8'], ['#55522a', '#a0964f', '#d6bb70']]; // çim: dip, uç, kuru
+function patch(m, { live = false, sway = 0, grow = false, detail = false, terrain = false, w = 0, leaf = false, wet = false, plant = false } = {}) {
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, U, detail || terrain ? TX : {}, { gT: { value: new T.Color(['#a9c46a', '#8fd0b4', '#c9b97a'][w]) }, rT: { value: new T.Color(['#ffffff', '#cbbcf0', '#aeb0c4'][w]) } });
+    Object.assign(s.uniforms, U, detail || terrain ? TX : {}, { gT: { value: new T.Color(['#a3b06a', '#8cbfa2', '#bfae78'][w]) }, rT: { value: new T.Color(['#ffffff', '#cbbcf0', '#aeb0c4'][w]) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vW,vG;varying vec3 vLP;uniform float uWind;${REV}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
@@ -75,7 +76,7 @@ function patch(m, { live = false, sway = 0, grow = false, detail = false, terrai
     if (leaf) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(position*vec3(1.,.8,1.)-vec3(0.,1.5,0.)+normal*.25);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW,vG,vLP;uniform float uWet,uCov;uniform vec3 uRim,uSunC,uSD,gT,rT;${REV}${NOISE}${detail || terrain ? TRI : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-      ${detail || terrain ? 'roughnessFactor=mix(roughnessFactor,.3,uWet*.75);diffuseColor.rgb*=1.-.3*uWet;' : ''}`)
+      ${detail || terrain || wet ? 'roughnessFactor=mix(roughnessFactor,.3,uWet*.75);diffuseColor.rgb*=1.-.3*uWet;' : ''}`)
       .replace('#include <color_fragment>', terrain ? `vec3 gn=normalize(vG),tp=tw(gn);float mac=vn(vW.xz*.21)*.6+vn(vW.xz*.7)*.4;
       vec3 G=tri(tG,vW*.42,tp)*gT*1.55*(.72+.6*mac);vec3 D=tri(tD,vW*.36,tp)*mix(vec3(1.),rT,.5)*1.25;vec3 K=mix(tri(tR,vW*.17,tp),tri(tR,vW*.43+.3,tp),.38)*rT*(.72+.6*vn(vec2(vW.y*.9+vW.x*.12,vW.z*.12)));
       float moss=smoothstep(.45,.85,gn.y+.35*(mac-.5))*.75;K=mix(K,G*.8,moss);float lG=dot(G,vec3(.33)),lD=dot(D,vec3(.33));float wp=smoothstep(.35,.65,vColor.r+(lD-.22)*.9+.2*(mac-.5)),wk=smoothstep(.35,.65,vColor.g+(mac-.5)*.3);
@@ -85,6 +86,8 @@ function patch(m, { live = false, sway = 0, grow = false, detail = false, terrai
       .replace('#include <opaque_fragment>', `float fr=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.);
       float cs=1.-uCov*.5*smoothstep(.42,.72,vn(vW.xz*.045+uT*.05)*.7+vn(vW.xz*.11+uT*.07)*.3);
       outgoingLight=outgoingLight*cs+fr*uRim*diffuseColor.rgb*${terrain ? '.4' : '1.1'};
+      ${terrain ? 'outgoingLight+=diffuseColor.rgb*(uSunC*.2+uRim*.25)*clamp(.75-gn.y,0.,1.5);' : ''}
+      ${plant ? 'outgoingLight+=diffuseColor.rgb*uSunC*(.12+.7*pow(max(0.,dot(normalize(vW-cameraPosition),uSD)),3.));' : ''}
       ${leaf ? 'vec3 vd=normalize(vW-cameraPosition);outgoingLight+=diffuseColor.rgb*vec3(1.05,1.1,.5)*uSunC*(.14+1.3*pow(max(0.,dot(vd,uSD)),3.));' : ''}
       float bs=smoothstep(.55,.12,length(vW.xz-uH.xz))*step(vW.y,uH.y-.25)*smoothstep(10.,.5,uH.y-vW.y);outgoingLight*=1.-.45*bs*smoothstep(.55,.9,uH.y-vW.y);
       ${live ? '' : `float rv=reveal(vW);float lm=dot(outgoingLight,vec3(.3,.59,.11));
@@ -93,17 +96,20 @@ function patch(m, { live = false, sway = 0, grow = false, detail = false, terrai
       outgoingLight+=vec3(1.6,.85,.25)*smoothstep(3.5,0.,abs(wd-ll.w+3.))*step(1.,ll.w)*step(ll.w,99.);`}
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => [live, sway, grow, detail, terrain, w, leaf].join(); return m;
+  m.customProgramCacheKey = () => [live, sway, grow, detail, terrain, w, leaf, wet, plant].join(); return m;
 }
 const mk = (n, o) => {
   if (n === 'terrain') return patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: .93 }), { terrain: true, ...o });
+  if (n[1] === '_') { const k = n.slice(2), b = n[0] === 'b', pl = n[0] === 'p'; const m = new T.MeshStandardMaterial({ map: PT[k + 'c'], normalMap: PT[k + 'n'], vertexColors: b, roughness: k === 'brass' ? .42 : k === 'tiles' ? .7 : pl ? .6 : .88, metalness: k === 'brass' ? .85 : 0, side: pl ? T.DoubleSide : T.FrontSide, alphaTest: pl && k !== 'periwinkle' ? .4 : 0 });
+    m.normalScale.setScalar(b ? 1.5 : 1.1); if (/moss|stump/.test(k)) m.color.setScalar(1.7); else if (k === 'thatch') m.color.setScalar(2.1); else if (b) m.color.setScalar(k === 'planks' ? 2.1 : k === 'jsw' ? 1.75 : k === 'cws' ? 1.35 : 1.2); return patch(m, { ...o, wet: !pl, plant: pl }); }
+  if (n === 'cap') return patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: .3 }), { ...o, wet: true });
   if (n === 'bark') return patch(new T.MeshStandardMaterial({ map: TX.bark.value, normalMap: TX.barkN.value, roughness: .9 }), o);
-  if (n === 'scan') return patch(new T.MeshStandardMaterial({ map: TX.scan.value, normalMap: TX.scanN.value, roughness: .85, color: '#d8d4cc' }), o);
   if (n === 'leaves') { const { kind, ...q } = o; return patch(new T.MeshStandardMaterial({ map: TX[kind].value, alphaTest: .42, side: T.DoubleSide, roughness: .55 }), { leaf: true, ...q }); }
   const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: { matte: .88, soft: .92, cloud: 1, leaf: .75, gloss: .12, crystal: .14, glow: .6 }[n], metalness: 0 });
   if (n === 'glow') { o = { ...o, live: true }; m.color.setScalar(.35); m.emissive.set('#fff'); m.emissiveIntensity = 1.35; const p = patch(m, o).onBeforeCompile; m.onBeforeCompile = s => { p(s); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance*=vColor.rgb;'); }; return m; }
   if (n === 'matte' || n === 'soft') m.color.setScalar(o.live ? .86 : .66);
-  if (n === 'crystal') { m.emissive.set('#5a6cff'); m.emissiveIntensity = .22; }
+  if (n === 'crystal') { m.side = T.DoubleSide; m.roughness = .07; m.envMapIntensity = 1.5; m.color.setScalar(.8); const p = patch(m, o).onBeforeCompile; m.onBeforeCompile = s => { p(s); s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `vec3 cv=normalize(vW-cameraPosition);float ve=0.,cl=0.;for(int i=0;i<5;i++){vec3 q=vLP+cv*(.05+.07*float(i));float a=vn(q.xy*vec2(5.,2.2)+q.z*4.),b=vn(q.zy*vec2(9.,3.)+q.x*7.);ve+=pow(1.-abs(a*2.-1.),14.)*(1.-.15*float(i));cl+=b*.2;}
+      outgoingLight*=.45+.9*cl;outgoingLight+=diffuseColor.rgb*(uSunC*.5+.12)*(ve*.9+pow(cl,3.)*1.6+.5*smoothstep(0.,1.6,vLP.y));\n#include <opaque_fragment>`); }; const k = m.customProgramCacheKey(); m.customProgramCacheKey = () => k + 'crystal'; return m; }
   if (n === 'cloud' || n === 'leaf' || o.up) { const cl = n === 'cloud'; m.side = cl ? T.FrontSide : T.DoubleSide; m.emissive.set('#fff'); m.emissiveIntensity = cl ? .2 : .1; const p = patch(m, o).onBeforeCompile; m.onBeforeCompile = s => { p(s);
     s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance*=diffuseColor.rgb*(uSunC+.25);').replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${o.up ? 'normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);' : cl ? 'normal=normalize(normal+.5*(vec3(vn(vW.xy*.5),vn(vW.yz*.5),vn(vW.zx*.5))-.5));' : 'normal=normalize(vNormal);'}`); }; const k = m.customProgramCacheKey(); m.customProgramCacheKey = () => k + n + !!o.up; return m; }
   return patch(m, { detail: n === 'matte' || (n === 'soft' && !o.live), ...o });
@@ -196,8 +202,8 @@ async function boot() {
   LV = await fetch('level.json').then(r => r.json());
   const get = async (u, total) => { const r = await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); const rd = r.body.getReader(), ch = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; ch.push(value); n += value.length; $('bar').firstElementChild.style.width = min(100, n / total * 100) + '%'; } return new Blob(ch); };
   let glb; // models.glb sunulmayan yerlerde aynı dosyanın metin hali (models.json) kullanılır
-  try { glb = await (await get('models.glb', 6.4e6)).arrayBuffer(); if (new DataView(glb).getUint32(0, true) !== 0x46546C67) throw 0; }
-  catch { const s = atob(JSON.parse(await (await get('models.json', 8.5e6)).text()).glb); glb = Uint8Array.from(s, c => c.charCodeAt(0)).buffer; }
+  try { glb = await (await get('models.glb', 11.9e6)).arrayBuffer(); if (new DataView(glb).getUint32(0, true) !== 0x46546C67) throw 0; }
+  catch { const s = atob(JSON.parse(await (await get('models.json', 15.9e6)).text()).glb); glb = Uint8Array.from(s, c => c.charCodeAt(0)).buffer; }
   const g = await new GLTFLoader().parseAsync(glb, ''); g.scene.traverse(m => { if (m.isMesh) m.material.name = m.material.name.split('.')[0]; }); for (const o of [...g.scene.children]) lib[o.name] = o;
   await texReady; build(); weather(.001); sky.full(); reset(load0()); $('bar').hidden = true; $('btns').hidden = false; $('again').hidden = !load0(); if (load0()) $('go').textContent = 'Devam et'; $('go').focus();
   G.mode = 'menu'; ren.setAnimationLoop(frame);
@@ -218,17 +224,21 @@ function build() {
   for (const s of LV.solids) { const e = { ...s, bx: s.x, by: s.y, bz: s.z, dip: 0, dv: 0, per: s.t || 5, t: 0, on: s.kind !== 'bridge', k: 1, vx: 0, vz: 0 }; e.o = cz[s.kind] ? s.kind === 'bounce' ? inst('ring', { shadow: false }) : new T.Group() : inst('land_' + s.id, { w: s.w }); e.o.position.set(s.x, s.y, s.z); if (cz[s.kind]) { e.sc = s.r / 2.35; clouds.push(e); e.o.rotation.y = s.id; } scene.add(e.o); solids.push(e); }
   puffs = new Puffs(scene, clouds, U, sky, touch);
   // süsler
-  const by = {}; let f = 0; for (const q of LV.props) { const t = q.t === 'flower' ? 'flower' + (f++ % 3) : q.t; (by[t + '|' + q.w] ??= []).push(q); if (q.col) colliders.push({ x: q.x, y: q.y, z: q.z, r: q.col * q.s, h: { rock: .8, mushroom: 1.35, pillar: 1.7, house: 2.6, windmill: 3.4 }[q.t] * q.s || 1.6 * q.s, t: q.t }); if (q.t === 'arch') for (const k of [-1, 1]) colliders.push({ x: q.x + cos(q.a) * 2.1 * k, y: q.y, z: q.z - sin(q.a) * 2.1 * k, r: .6, h: 2.5, t: 'arch' }); }
+  const by = {}; let f = 0; for (const q of LV.props) { const t = q.t === 'flower' ? 'flower' + (f++ % 3) : q.t; (by[t + '|' + q.w] ??= []).push(q); if (q.col) colliders.push({ x: q.x, y: q.y, z: q.z, r: q.col * q.s, h: { rock: .8, mushroom: 1.35, stump: .55, barrel: .87, crate: .4, pillar: 1.7, house: 2.6, windmill: 3.4 }[q.t] * q.s || 1.6 * q.s, t: q.t }); if (q.t === 'arch') for (const k of [-1, 1]) colliders.push({ x: q.x + cos(q.a) * 2.1 * k, y: q.y, z: q.z - sin(q.a) * 2.1 * k, r: .6, h: 2.5, t: 'arch' }); }
   const TREE = { tree: [['ash', 'ash', ['#ffffff', '#dfe8b0']], ['oak', 'oak', ['#ffffff', '#e9e2a0']]], coral: [['aspen', 'aspen', ['#ffd9f2', '#e2c6ff']]], deadtree: [['bare', 'oak', ['#ffb06a', '#d9793f']]] };
   for (const k in by) { const t = k.split('|')[0], fl = t.startsWith('flower');
     if (TREE[t]) { TREE[t].forEach(([g, tex, c], i, A) => { const L = by[k].filter((_, j) => j % A.length === i), a = new T.Color(c[0]), b = new T.Color(c[1]); swarm(g + '_b', L, { sway: .004 }); swarm(g + '_l', L, { sway: .008, kind: tex }, true, () => ca.copy(a).lerp(b, random())); }); continue; }
     if (t === 'rock') { [1, 2, 3].forEach(i => swarm('rock' + i, by[k].filter((_, j) => j % 3 === i - 1))); continue; }
+    if (t === 'rim') { [1, 2, 3].forEach(i => swarm('rim' + i, by[k].filter((_, j) => j % 3 === i - 1))); continue; }
+    if (t === 'fern') { [1, 2].forEach(i => swarm('fern' + i, by[k].filter((_, j) => j % 2 === i - 1), { sway: .05, grow: true })); continue; }
+    if (t === 'lamp') swarm('scanlamp', by[k].map(q => ({ ...q, x: q.x + cos(q.a) * .34, y: q.y + 1.02, z: q.z - sin(q.a) * .34 })));
     swarm(t, by[k], fl ? { sway: .25, grow: true } : t === 'tree' || t === 'coral' || t === 'deadtree' ? { sway: .018 } : {}, !fl); }
   for (const q of LV.props) if (q.t === 'windmill') { const b = inst('blades'); const g = new T.Group(); g.position.set(q.x, q.y, q.z); g.rotation.y = q.a; g.scale.setScalar(q.s); b.position.set(0, 3.1, 1.1); g.add(b); scene.add(g); blades.push(b); }
   // çim: yolların dışına binlerce tutam
   if (0) [['#5fb92f', '#a5dd42'], ['#38b5a6', '#8fe8cc'], ['#6f8c4b', '#b9b455']];
   for (const s of solids) if (s.ph) { const L = [], n = floor(s.r * s.r * (touch ? 110 : 420)); for (let i = 0; i < n; i++) { const a = random() * 6.283, ed = i > n * .8, e = ed ? .93 + random() * .072 : Math.sqrt(random()) * .97, d = e * rad(s, a), x = cos(a) * d, z = sin(a) * d; let k = 1; if (s.path) { let dd = hypot(x, z) - .7; for (const q of s.path) { const al = x * cos(q) + z * sin(q); if (al > 0) dd = min(dd, abs(-x * sin(q) + z * cos(q))); } if (dd < .62 + random() * .55) continue; k = clamp((dd - .5) / 1.6, .35, 1); }
       const wx = s.x + x, wz = s.z + z; if (s.kind === 'land' && solids.some(t => t.kind === 'tier' && hypot(wx - t.x, wz - t.z) < t.r)) continue; const cl = .5 + .5 * sin(wx * .9 + sin(wz * .7) * 2) * cos(wz * .8 + sin(wx * .5)); if (!ed && random() > .55 + cl * .6) continue; L.push({ x: wx, y: s.y, z: wz, a: random() * 6.28, h: (.17 + .4 * cl * k + random() * .15) * (s.w === 2 ? 1.2 : 1), r: random(), b: ed ? .7 + random() * .5 : .25 + random() * .55, d: .015 + max(0, e - .955) * 5.5 }); }
+    for (let i = L.length - 1; i > 0; i--) { const j = floor(random() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; } // uzaktan seyreltilince her yer eşit azalsın
     const { g, n: N } = grassGeo(L, U), m = new T.Mesh(g, bm[s.w]); m.receiveShadow = true; m.userData.n = N; scene.add(m); s.grass = m; }
   // fenerler
   for (const l of LV.lanterns) { const o = inst('lantern'); o.position.set(l.x, l.y, l.z); scene.add(o); const c = inst('lampcore', { live: true, shadow: false }); c.position.set(l.x, l.y + 5.3, l.z); scene.add(c); each(c, m => { m.material = m.material.clone(); m.material.color.setScalar(.1); patchGlow(m.material); });

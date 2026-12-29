@@ -61,7 +61,7 @@ def prop(t, p, x, z, s=1, rot=None, col=0):
     props.append(dict(t=t, w=p['w'], x=round(x, 2), y=p['y'], z=round(z, 2), s=round(s, 2),
                       a=round(R.uniform(0, 6.28) if rot is None else rot, 2), col=col))
     taken[p['id']].append((x, z, max(col, .5)*s + .6))
-def scatter(t, p, n, smin, smax, col=0, inner=.45, outer=.86, avoid=True):
+def scatter(t, p, n, smin, smax, col=0, inner=.45, outer=.86, avoid=True, offpath=False):
     dirs = [math.atan2((b if a is p else a)['z']-p['z'], (b if a is p else a)['x']-p['x']) for a, b in links if p in (a, b)]
     done = tries = 0
     while done < n and tries < 400:
@@ -70,6 +70,7 @@ def scatter(t, p, n, smin, smax, col=0, inner=.45, outer=.86, avoid=True):
         if avoid and any(abs((a-d+math.pi) % (2*math.pi)-math.pi) < .5 for d in dirs): continue
         d = R.uniform(inner, outer)*rad(p, a)
         x, z = p['x']+d*math.cos(a), p['z']+d*math.sin(a)
+        if offpath and (d < 1.9 or any(math.cos(a-q) > 0 and abs(d*math.sin(a-q)) < 1.25 for q in dirs)): continue
         if p in tier_of and math.hypot(x-tier_of[p][0], z-tier_of[p][1]) < tier_of[p][2]+1.2: continue
         s = R.uniform(smin, smax)
         if any(math.hypot(x-q[0], z-q[1]) < q[2]+max(col, .3)*s for q in taken[p['id']]): continue
@@ -84,7 +85,7 @@ for w, (t, need) in enumerate(((at, 14), (bt, 16), (ct, 18))):
     lanterns.append(dict(w=w, x=t['x'], y=t['y'], z=t['z']-.6, need=need))
     taken[t['id']].append((t['x'], t['z'], 2.5))
 taken[a0['id']].append((0, 5, 2.2))
-prop('house', a0, -4.6, 3.6, 1, 2.2, 1.9)
+prop('house', a0, -4.6, 3.6, 1, 1.2, 1.9)
 prop('windmill', a3, -4.4, -51.5, 1, .9, 1.2)
 prop('windmill', c2, 5, -252.5, .85, -.8, 1.2)
 prop('arch', b0, 18, -101.5, 1, 0, 0)
@@ -97,9 +98,19 @@ for p, n in ((b0, 3), (b1, 2), (b4, 4)): scatter('coral', p, n, .8, 1.3, .4, .5,
 for p, n in ((c0, 3), (c1, 2), (c2, 2), (c3, 5), (cs2, 1)): scatter('deadtree', p, n, .8, 1.2, .4, .6, .82)
 for p, n in ((c0, 4), (c1, 3), (c3, 6)): scatter('pillar', p, n, .7, 1.2, .6, .6, .84)
 for p in (a0, a1, a2, a3, b0, b1, b2, b4, c0, c1, c2, c3): scatter('lamp', p, 2, 1, 1, .2, .55, .8)
+for p, n in ((a0, 1), (a2, 1), (a3, 2), (a1, 1), (c0, 1), (c3, 2)): scatter('stump', p, n, .8, 1.1, .65, .55, .8)
+for dx, dz, t in ((-3.1, 1.95, 'barrel'), (-3.75, 1.4, 'barrel'), (-4.1, 5.9, 'crate')): prop(t, a0, a0['x']+dx, a0['z']+dz, 1, None, .42)
+for dx, dz, t in ((1.75, 1.1, 'barrel'), (-1.9, .9, 'crate')): prop(t, a3, -4.4+dx, -51.5+dz, 1, None, .42)
+for p in (a0, a1, a2, a3, as1, as2, as3, as4, b0, b1, b2, b4, c0, c1, c2, c3): scatter('fern', p, int(p['r']*1.1), .6, 1.15, 0, .45, .93, False, True)
+for p in S:                                          # ada kenarına gömülü yosunlu kayalar
+    if p['kind'] == 'land':
+        n = int(p['r']*1.7)
+        for i in range(n):
+            a = (i+R.uniform(-.3, .3))/n*6.283; d = rad(p, a)*R.uniform(.93, .99); s = R.uniform(.5, 1.05)*(1 if p['r'] > 5 else .7)
+            props.append(dict(t='rim', w=p['w'], x=round(p['x']+d*math.cos(a), 2), y=round(p['y']-.5*s-R.uniform(.05, .3), 2), z=round(p['z']+d*math.sin(a), 2), s=round(s, 2), a=round(R.uniform(0, 6.28), 2), col=0))
 for p in S:
     if p['kind'] in ('land', 'tier'):
-        scatter('flower', p, int(p['r']*(6 if p['w'] != 2 else 4)), .7, 1.3, 0, .15, .93, False)
+        scatter('flower', p, int(p['r']*(6 if p['w'] != 2 else 4)), .9, 1.6, 0, .15, .93, False, True)
 
 def spark(w, x, y, z): sparks.append(dict(w=w, x=round(x, 2), y=round(y, 2), z=round(z, 2)))
 for a, b in links:                                   # atlayışların üstünde kavisler
