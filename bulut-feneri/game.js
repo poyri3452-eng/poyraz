@@ -258,7 +258,7 @@ function build() {
 function patchGlow(m) { m.emissiveIntensity = 0; m.onBeforeCompile = mats('glow', { live: true }).onBeforeCompile; m.customProgramCacheKey = () => 'lamp'; }
 
 // ---------------------------------------------------------------- Oyuncu
-const p = { x: 0, y: 0, z: 5, vx: 0, vy: 0, vz: 0, yaw: PI, g: null, coy: 0, buf: 0, glide: 0, sq: 0, sv: 0, ph: 0, safe: null, safeP: [0, 0, 5], hurt: 0, res: null, bounce: 0, held: false, gl: false, blink: 2, idle: 0 };
+const p = { x: 0, y: 0, z: 5, vx: 0, vy: 0, vz: 0, yaw: PI, g: null, coy: 0, buf: 0, glide: 0, air: 1, tap: false, sq: 0, sv: 0, ph: 0, safe: null, safeP: [0, 0, 5], hurt: 0, res: null, bounce: 0, held: false, gl: false, blink: 2, idle: 0 };
 const C = { yaw: 0, pit: .34, d: 9.5, x: 0, y: 1, z: 0, drag: 0, sh: 0 };
 function reset(s) {
   G.lit = s?.lit ?? [false, false, false]; G.time = s?.time ?? 0; const got = new Set(s?.sp ?? []), bb = new Set(s?.bb ?? []); G.dead = s?.dead ?? 0; G.n = [0, 0, 0]; if (s?.bonus) G.bonus = s.bonus; else G.bonus = [0, 0, 0];
@@ -275,39 +275,41 @@ function read() {
   try { for (const g of navigator.getGamepads?.() ?? []) if (g) { const dz = v => abs(v) < .16 ? 0 : v; x += dz(g.axes[0] || 0); z += dz(g.axes[1] || 0); j ||= g.buttons[0]?.pressed; const rx = dz(g.axes[2] || 0), ry = dz(g.axes[3] || 0); if (rx || ry) { C.yaw -= rx * .045; C.pit = clamp(C.pit + ry * .025, -.05, 1.15); C.drag = 1.5; } } } catch { }
   const l = hypot(x, z); if (l > 1) { x /= l; z /= l; }
   const c = cos(C.yaw), s = sin(C.yaw); inp.x = x * c + z * s; inp.z = -x * s + z * c; if (BF.input) Object.assign(inp, BF.input()); else inp.jump = j;
-  if (inp.jump && !p.held) p.buf = .13; p.held = inp.jump;
+  if (p.tap || (inp.jump && !p.held)) p.buf = .22; p.tap = false; p.held = inp.jump; // tap: kareler arasında kalan kısa basışlar da sayılır
 }
 const inside = (s, x, z, k = 0) => { const dx = x - s.x, dz = z - s.z, d = hypot(dx, dz); return d < s.r * 1.14 + 1 && d < rad(s, atan2(dz, dx)) * s.k + k; };
 function step(dt) { // sabit adımlı fizik
   read(); const w = G.w = worldAt(p.z), gr = w === 1 ? 13 : 26; G.time += dt; U.uT.value += 0;
   for (const s of solids) { // zeminlerin kendi hareketi
     if (s.kind === 'move') { const a = G.time * 6.283 / s.per, ox = s.x, oy = s.y, oz = s.z; s.x = s.bx + s.dx * sin(a); s.y = s.by + s.dy * sin(a); s.z = s.bz + s.dz * sin(a); if (p.g === s) { p.x += s.x - ox; p.y += s.y - oy; p.z += s.z - oz; } }
-    if (s.kind === 'fade' && s.t > 0) { s.t += dt; if (s.t > 1.15 && s.on) { s.on = false; burst(s.x, s.y, s.z, 18, '#aeb4d6', { sp: 3, up: 1, s: 1.1, g: 0, r: 1.5 }); } if (s.t > 3.6) { s.on = true; s.t = 0; } }
+    if (s.kind === 'fade' && s.t > 0) { s.t += dt; if (s.t > 2.4 && s.on) { s.on = false; burst(s.x, s.y, s.z, 18, '#aeb4d6', { sp: 3, up: 1, s: 1.1, g: 0, r: 1.5 }); } if (s.t > 4.4) { s.on = true; s.t = 0; } }
     s.k = s.sc ? lerp(s.k, s.on ? 1 : 0, damp(s.on ? 7 : 14, dt)) : 1; s.dv += (-s.dip * 130 - s.dv * 9) * dt; s.dip += s.dv * dt;
   }
   if (p.res) { const r = p.res; r.t += dt / .95; const k = r.t * r.t * (3 - 2 * r.t); p.x = lerp(r.x, p.safeP[0], k); p.z = lerp(r.z, p.safeP[2], k); p.y = lerp(r.y, p.safeP[1] + .4, k) + sin(k * PI) * 3; if (random() < dt * 40) burst(p.x, p.y - .2, p.z, 1, '#fff', { sp: .6, up: .1, s: .9, g: 0 }); if (r.t >= 1) { p.res = null; p.vx = p.vz = 0; p.vy = 0; } return; }
   p.hurt = max(0, p.hurt - dt); p.coy -= dt; p.buf -= dt; p.bounce -= dt;
-  const sp = 7.6, ac = (p.g ? 62 : 34) * dt, tx = p.hurt > .5 ? p.vx : inp.x * sp, tz = p.hurt > .5 ? p.vz : inp.z * sp; let dx = tx - p.vx, dz = tz - p.vz; const dl = hypot(dx, dz), m = dl > ac ? ac / dl : 1; p.vx += dx * m; p.vz += dz * m;
-  let wind = 0; if (w === 2 && !G.lit[2] && !p.g) wind = max(0, sin(G.time * .8)) * 2.2; G.wind = wind;
-  if (p.buf > 0 && (p.g || p.coy > 0)) { p.vy = 10.7; p.buf = p.coy = 0; p.g = null; p.jumping = true; p.sv = 7; sfx.jump(); burst(p.x, p.y + .1, p.z, 7, '#fff', { sp: 2, up: .7, s: .38, g: 0 }); }
-  if (p.jumping && !inp.jump && p.vy > 4 && p.bounce < 0) { p.vy *= .55; p.jumping = false; }
+  const sp = 7.6, ac = (p.g ? 66 : 46) * dt, tx = p.hurt > .5 ? p.vx : inp.x * sp, tz = p.hurt > .5 ? p.vz : inp.z * sp; let dx = tx - p.vx, dz = tz - p.vz; const dl = hypot(dx, dz), m = dl > ac ? ac / dl : 1; p.vx += dx * m; p.vz += dz * m;
+  let wind = 0; if (w === 2 && !G.lit[2] && !p.g) wind = max(0, sin(G.time * .8)) * 1.1; G.wind = wind;
+  if (p.buf > 0 && (p.g || p.coy > 0)) { p.vy = w === 1 ? 11 : 12.4; p.air = 1; p.buf = p.coy = 0; p.g = null; p.jumping = true; p.sv = 7; sfx.jump(); burst(p.x, p.y + .1, p.z, 7, '#fff', { sp: 2, up: .7, s: .38, g: 0 }); }
+  else if (p.buf > 0 && p.air > 0 && p.hurt < .5) { p.air = 0; p.vy = max(p.vy, w === 1 ? 9.5 : 11.4); p.buf = 0; p.jumping = false; p.bounce = 0; p.glide = 2.2; p.sv = 8; sfx.boing(2); burst(p.x, p.y, p.z, 16, '#ffe2a0', { sp: 3.2, up: -.4, s: .34, g: 0, glow: 1 }); } // havada ikinci zıplama
+  if (p.jumping && !inp.jump && p.vy > 4 && p.bounce < 0) { p.vy *= .82; p.jumping = false; }
   const was = p.gl; p.gl = !p.g && inp.jump && p.vy < .5 && p.glide > 0 && p.buf < .02;
   if (p.gl) { p.glide -= dt; p.vy = lerp(p.vy, w === 1 ? -1 : -1.5, damp(12, dt)); if (random() < dt * 26) burst(p.x, p.y + .1, p.z, 1, '#ffc95a', { sp: .8, up: -.6, s: .2, g: 0, glow: 1, r: .4 }); if (!was) sfx.noise(.3, .06, 1200, 500); } else p.vy = max(-24, p.vy - gr * dt);
   const py = p.y; p.x += (p.vx + wind) * dt; p.z += p.vz * dt; p.y += p.vy * dt;
   // zemin ve yan duvarlar
   let gnd = null; for (const s of solids) { if (!s.on || s.k < .5) continue; const top = s.y, sticky = p.g === s ? .3 : .02;
-    if (p.vy <= 0 && inside(s, p.x, p.z, s.ph ? .12 : .1) && py >= top - .32 && p.y <= top + sticky) { if (!gnd || top > gnd.y) gnd = s; }
+    if (p.vy <= 0 && inside(s, p.x, p.z, s.ph ? .22 : .35) && py >= top - .4 && p.y <= top + sticky) { if (!gnd || top > gnd.y) gnd = s; }
+    else if ((!p.g || (p.g !== s && top - p.y < .7)) && p.vy < 2.5 && p.y < top && p.y > top - 1.7 && inp.x * (s.x - p.x) + inp.z * (s.z - p.z) > 0 && inside(s, p.x, p.z, .95)) { p.vy = Math.sqrt(2 * gr * (top - p.y + .4)); p.jumping = false; p.sv = 5; } // kenara tutunup çık
     else if (s.ph && p.y < top - .3 && p.y + 1.3 > top - (s.kind === 'tier' ? 1.8 : 3.2) && inside(s, p.x, p.z, .35)) { const a = atan2(p.z - s.z, p.x - s.x), r = rad(s, a) + .36; p.x = s.x + cos(a) * r; p.z = s.z + sin(a) * r; } }
-  for (const c of colliders) { const dx = p.x - c.x, dz = p.z - c.z, d = hypot(dx, dz), R = c.r + .3; if (d < R && p.y < c.y + c.h - .15 && p.y > c.y - 1.2) { p.x = c.x + dx / (d || 1) * R; p.z = c.z + dz / (d || 1) * R; } else if (d < c.r + .15 && p.vy < 0 && py >= c.y + c.h - .16 && p.y < c.y + c.h + .02) { p.y = c.y + c.h; if (c.t === 'mushroom') boing(13.5); else { p.vy = 0; p.coy = .12; p.glide = 1.35; if (p.buf > 0) { p.g = null; } } } }
-  if (gnd) { if (!p.g) { const v = -p.vy; if (gnd.kind === 'bounce') { p.y = gnd.y; gnd.dv = -7; p.combo = min((p.cg === gnd ? p.combo : 0) + 1, 4); p.cg = gnd; boing([0, 14.5, 17, 19, 20.5][p.combo]); gnd = null; } else { p.cg = null; gnd.dv = -min(5, v * .45); p.sv = -min(9, v * .7); if (v > 3) { sfx.land(); burst(p.x, gnd.y + .1, p.z, min(12, v | 0), gnd.ph ? '#fff4d6' : '#fff', { sp: 2.4, up: .6, s: .42, g: 0 }); } } }
-    if (gnd) { p.y = gnd.y; p.vy = 0; p.coy = .11; p.glide = 1.35; p.jumping = false; if (gnd.kind === 'fade' && !gnd.t) gnd.t = .001; if (gnd.ph) { const a = atan2(p.z - gnd.z, p.x - gnd.x), d = min(hypot(p.x - gnd.x, p.z - gnd.z), gnd.r * .72); p.safeP = [gnd.x + cos(a) * d, gnd.y, gnd.z + sin(a) * d]; p.safe = gnd; } } }
+  for (const c of colliders) { const dx = p.x - c.x, dz = p.z - c.z, d = hypot(dx, dz), R = c.r + .3; if (d < R && p.y < c.y + c.h - .15 && p.y > c.y - 1.2) { p.x = c.x + dx / (d || 1) * R; p.z = c.z + dz / (d || 1) * R; } else if (d < c.r + .15 && p.vy < 0 && py >= c.y + c.h - .16 && p.y < c.y + c.h + .02) { p.y = c.y + c.h; if (c.t === 'mushroom') boing(13.5); else { p.vy = 0; p.coy = .2; p.air = 1; p.glide = 2.2; if (p.buf > 0) { p.g = null; } } } }
+  if (gnd) { if (!p.g) { const v = -p.vy; if (gnd.kind === 'bounce') { p.y = gnd.y; gnd.dv = -7; p.combo = min((p.cg === gnd ? p.combo : 0) + 1, 4); p.cg = gnd; boing([0, 18.5, 19.5, 20.5, 21.5][p.combo]); gnd = null; } else { p.cg = null; gnd.dv = -min(5, v * .45); p.sv = -min(9, v * .7); if (v > 3) { sfx.land(); burst(p.x, gnd.y + .1, p.z, min(12, v | 0), gnd.ph ? '#fff4d6' : '#fff', { sp: 2.4, up: .6, s: .42, g: 0 }); } } }
+    if (gnd) { p.y = gnd.y; p.vy = 0; p.coy = .2; p.air = 1; p.glide = 2.2; p.jumping = false; if (gnd.kind === 'fade' && !gnd.t) gnd.t = .001; if (gnd.ph) { const a = atan2(p.z - gnd.z, p.x - gnd.x), d = min(hypot(p.x - gnd.x, p.z - gnd.z), gnd.r * .72); p.safeP = [gnd.x + cos(a) * d, gnd.y, gnd.z + sin(a) * d]; p.safe = gnd; } } }
   p.g = gnd;
   if (p.y < (p.safeP[1]) - 13) { p.res = { t: 0, x: p.x, y: p.y, z: p.z }; p.g = null; p.gl = false; sfx.fall(); }
   p.sv += (-p.sq * 210 - p.sv * 15) * dt; p.sq = clamp(p.sq + p.sv * dt, -.4, .35);
   const v = hypot(p.vx, p.vz); if (v > .5 && p.hurt < .5) p.yaw += wrap(atan2(p.vx, p.vz) - p.yaw) * damp(13, dt); if (p.g) { const o = p.ph; p.ph += v * dt * 1.75; if (v > 2 && floor(o / PI) !== floor(p.ph / PI)) { sfx.step(); burst(p.x, p.y + .05, p.z, 1, '#fff2d0', { sp: .7, up: .5, s: .28, g: 0 }); } }
   things(dt);
 }
-function boing(v) { p.vy = v; p.g = null; p.jumping = false; p.bounce = .4; p.glide = 1.35; p.sv = 9; p.buf = 0; sfx.boing(p.combo || 1); burst(p.x, p.y + .1, p.z, 14, '#ffd0de', { sp: 4, up: 1.5, s: .45, g: 0 }); }
+function boing(v) { p.vy = v; p.g = null; p.jumping = false; p.bounce = .4; p.air = 1; p.glide = 2.2; p.sv = 9; p.buf = 0; sfx.boing(p.combo || 1); burst(p.x, p.y + .1, p.z, 14, '#ffd0de', { sp: 4, up: 1.5, s: .45, g: 0 }); }
 const trail = [];
 function things(dt) {
   G.comboT -= dt;
@@ -315,7 +317,7 @@ function things(dt) {
     if (d < .55) { s.on = false; G.n[s.w]++; G.combo = G.comboT > 0 ? G.combo + 1 : 0; G.comboT = 1.3; sfx.spark(G.combo); burst(p.x, p.y + .9, p.z, 9, '#ffc23a', { sp: 3, up: 3, s: .24, glow: 1 }); hud('s1'); const l = lamps[s.w]; if (G.n[s.w] === l.need && !G.lit[s.w]) { tip('Yeterli kıvılcım tamam! Işık huzmesini takip et, feneri yak.', 6); sfx.baby(); } } }
   for (const b of babies) if (!b.got && hypot(p.x - b.x, p.y - b.y, p.z - b.z) < 1.3) { b.got = true; sfx.baby(); burst(b.x, b.y + .5, b.z, 24, '#fff', { sp: 4, up: 3, s: .4 }); hud('s2'); tip('Yavru bulut buldun! Artık peşinden geliyor.', 3.5); save(); }
   for (const f of foes) { if (f.dead) { f.dead += dt; continue; } f.a += dt * .75; f.x = f.cx + cos(f.a) * f.r * .55; f.z = f.cz + sin(f.a) * f.r * .55; const d = hypot(p.x - f.x, p.z - f.z), h = p.y - f.y;
-    if (d < 1.0 && h > .35 && h < 1.1 && p.vy < 0) { f.dead = .001; p.combo = 1; boing(12); sfx.pop(); burst(f.x, f.y + .5, f.z, 26, '#7c55c9', { sp: 5, up: 3, s: .5 }); burst(f.x, f.y + .6, f.z, 14, '#ffc23a', { sp: 4, up: 5, s: .25, glow: 1 }); G.bonus[f.w] += 2; G.n[f.w] += 2; hud('s1'); } else if (d < .85 && h > -1 && h < .7 && !p.hurt) { p.hurt = 1.1; const k = 9 / (d || 1); p.vx = (p.x - f.x) * k; p.vz = (p.z - f.z) * k; p.vy = 6; p.g = null; C.sh = calm ? 0 : .3; sfx.hurt(); tip('Gölge toplarının üstüne zıpla!', 3); } }
+    if (d < 1.25 && h > .3 && h < 1.3 && p.vy < 0) { f.dead = .001; p.combo = 1; boing(12); sfx.pop(); burst(f.x, f.y + .5, f.z, 26, '#7c55c9', { sp: 5, up: 3, s: .5 }); burst(f.x, f.y + .6, f.z, 14, '#ffc23a', { sp: 4, up: 5, s: .25, glow: 1 }); G.bonus[f.w] += 2; G.n[f.w] += 2; hud('s1'); } else if (d < .85 && h > -1 && h < .7 && !p.hurt) { p.hurt = 1.1; const k = 9 / (d || 1); p.vx = (p.x - f.x) * k; p.vz = (p.z - f.z) * k; p.vy = 6; p.g = null; C.sh = calm ? 0 : .3; sfx.hurt(); tip('Gölge toplarının üstüne zıpla!', 3); } }
   const l = lamps[G.w]; if (!G.lit[G.w] && p.g && hypot(p.x - l.x, p.z - l.z) < 4.2 && abs(p.y - l.y) < 1) { if (G.n[G.w] >= l.need) light(G.w); else tip(`Fener için ${l.need - G.n[G.w]} kıvılcım daha topla.`, 2); }
 }
 function light(w) { G.mode = 'cut'; G.cut = { t: 0, w, a: C.yaw + .6 }; G.lit[w] = true; p.vx = p.vz = 0; sfx.light(); $('tip').className = ''; save(); }
@@ -365,7 +367,7 @@ function camera(dt) {
 // ---------------------------------------------------------------- Arayüz
 function hud(pop) { const l = LV.lanterns[G.w], n = G.n[G.w]; $('n1').textContent = G.lit[G.w] ? n : `${n}/${l.need}`; $('n2').textContent = babies.filter(b => b.got).length + '/9'; if (pop) { $(pop).className = 'pop'; setTimeout(() => $(pop).className = '', 130); } }
 let tipT = 0, lastW = -1; function tip(s, t = 4) { $('tip').textContent = s; $('tip').className = 'on'; tipT = t; }
-const LES = [[() => hypot(p.x, p.z - 5) > 2.5, touch ? 'Sol tarafta parmağını kaydırarak yürü.' : 'WASD ya da ok tuşlarıyla yürü. Fareyle sürükleyip etrafa bak.'], [() => !p.g && p.vy > 0, touch ? 'Zıpla düğmesine dokun.' : 'Boşluk tuşuyla zıpla.'], [() => p.gl, 'Havadayken zıplamayı basılı tut: kulakların açılır, süzülürsün!'], [() => G.n[0] > 3, 'Kıvılcımları topla, sonra tepedeki feneri yak.']]; let les = 0;
+const LES = [[() => hypot(p.x, p.z - 5) > 2.5, touch ? 'Sol tarafta parmağını kaydırarak yürü.' : 'WASD ya da ok tuşlarıyla yürü. Fareyle sürükleyip etrafa bak.'], [() => !p.g && p.vy > 0, touch ? 'Zıpla düğmesine dokun.' : 'Boşluk tuşuyla zıpla.'], [() => p.air === 0, touch ? 'Havadayken bir daha dokun: çift zıplama!' : 'Havadayken bir daha bas: çift zıplama!'], [() => p.gl, 'Havadayken zıplamayı basılı tut: kulakların açılır, süzülürsün!'], [() => G.n[0] > 3, 'Kıvılcımları topla, sonra tepedeki feneri yak.']]; let les = 0;
 function ui(dt) {
   if (G.mode === 'play') { if (!G.lit[0] && les < LES.length) { if (LES[les][0]()) { les++; tipT = .4; } else if (tipT <= 0) tip(LES[les][1], 1); }
     if (G.w !== lastW) { lastW = G.w; hud(); $('banner').textContent = NAMES[G.w]; $('banner').className = 'on'; setTimeout(() => { if (G.mode !== 'cut') $('banner').className = ''; }, 2300); if (G.w === 2 && !G.lit[2]) setWeather(2, 80); save(); } }
@@ -375,11 +377,11 @@ function play(fresh) { sfx.on(); if (fresh) { reset(null); les = 0; lastW = -1; 
 function pause() { if (G.mode !== 'play') return; G.mode = 'pause'; save(); for (const k in keys) keys[k] = false; $('menu').hidden = false; $('menu').querySelector('h1').textContent = 'Mola'; $('msg').textContent = 'Pofu bulutun üstünde dinleniyor.'; $('go').textContent = 'Devam et'; $('again').hidden = false; $('go').focus(); }
 $('go').onclick = () => play(G.mode === 'end'); $('again').onclick = () => { try { localStorage.removeItem(KEY); } catch { } play(true); }; $('pz').onclick = pause; const wx = () => setWeather((wi + 1) % 5, 90); $('wx').onclick = () => { wx(); $('c').focus(); };
 const mute = () => { muted = !muted; $('snd').textContent = muted ? 'Ses kapalı' : 'Ses açık'; if (out) out.gain.value = muted ? 0 : .5; }; $('snd').onclick = () => { mute(); $('c').focus(); };
-addEventListener('keydown', e => { if (G.mode !== 'play') return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys[e.code] = true; if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code === 'KeyM') mute(); if (e.code === 'KeyH') wx(); }); addEventListener('keyup', e => keys[e.code] = false); addEventListener('blur', () => { for (const k in keys) keys[k] = false; }); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); AC?.suspend(); } else AC?.resume(); });
+addEventListener('keydown', e => { if (G.mode !== 'play') return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys[e.code] = true; if (e.code === 'Space') p.tap = true; if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code === 'KeyM') mute(); if (e.code === 'KeyH') wx(); }); addEventListener('keyup', e => keys[e.code] = false); addEventListener('blur', () => { for (const k in keys) keys[k] = false; }); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); AC?.suspend(); } else AC?.resume(); });
 const ptr = {}; $('c').addEventListener('pointerdown', e => { try { $('c').setPointerCapture(e.pointerId); } catch { } const st = e.pointerType !== 'mouse' && e.clientX < innerWidth * .45 && !stick; ptr[e.pointerId] = { x: e.clientX, y: e.clientY, st }; if (st) { stick = { x: 0, y: 0 }; $('stick').hidden = false; $('stick').style.left = e.clientX + 'px'; $('stick').style.top = e.clientY + 'px'; } $('c').focus(); });
 $('c').addEventListener('pointermove', e => { const q = ptr[e.pointerId]; if (!q) return; if (q.st) { let x = (e.clientX - q.x) / 48, y = (e.clientY - q.y) / 48; const l = max(1, hypot(x, y)); stick.x = x / l; stick.y = y / l; $('stick').firstElementChild.style.transform = `translate(${stick.x * 36}px,${stick.y * 36}px)`; } else { C.yaw -= (e.clientX - q.x) * .0055; C.pit = clamp(C.pit + (e.clientY - q.y) * .004, -.05, 1.15); q.x = e.clientX; q.y = e.clientY; C.drag = 2; } });
 const pu = e => { const q = ptr[e.pointerId]; if (q?.st) { stick = null; $('stick').hidden = true; $('stick').firstElementChild.style.transform = ''; } delete ptr[e.pointerId]; }; $('c').addEventListener('pointerup', pu); $('c').addEventListener('pointercancel', pu);
-$('jump').addEventListener('pointerdown', e => { e.preventDefault(); keys.tj = true; }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('jump').addEventListener(n, () => keys.tj = false); addEventListener('contextmenu', e => e.preventDefault());
+$('jump').addEventListener('pointerdown', e => { e.preventDefault(); keys.tj = p.tap = true; }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('jump').addEventListener(n, () => keys.tj = false); addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------------------------------------------------------------- Döngü ve 60 FPS için otomatik kalite
 const sv = new T.Vector3(), sd2 = new T.Vector3(); let last = 0, acc = 0, ft = 16, ftT = 0, q = 0, svT = 0;
