@@ -180,10 +180,12 @@ let LV, lib = {}, hero = {}, solids = [], sparks = [], babies = [], foes = [], l
 const G = { mode: 'load', w: 0, lit: [false, false, false], n: [0, 0, 0], time: 0, combo: 0, comboT: 0 };
 self.BF = { G, step: dt => step(dt), get p() { return p; }, get solids() { return solids; }, input: null, setWeather, ren, light: w => light(w), sky: now, cam };
 async function boot() {
-  const [lv, r] = await Promise.all([fetch('level.json').then(r => r.json()), fetch('models.glb')]); LV = lv;
-  if (!r.ok) throw Error('models ' + r.status);
-  const rd = r.body.getReader(), ch = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; ch.push(value); n += value.length; $('bar').firstElementChild.style.width = min(100, n / 56000) + '%'; }
-  const g = await new GLTFLoader().parseAsync(await new Blob(ch).arrayBuffer(), ''); for (const o of [...g.scene.children]) lib[o.name] = o;
+  LV = await fetch('level.json').then(r => r.json());
+  const get = async (u, total) => { const r = await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); const rd = r.body.getReader(), ch = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; ch.push(value); n += value.length; $('bar').firstElementChild.style.width = min(100, n / total * 100) + '%'; } return new Blob(ch); };
+  let glb; // models.glb sunulmayan yerlerde aynı dosyanın metin hali (models.json) kullanılır
+  try { glb = await (await get('models.glb', 6.4e6)).arrayBuffer(); if (new DataView(glb).getUint32(0, true) !== 0x46546C67) throw 0; }
+  catch { const s = atob(JSON.parse(await (await get('models.json', 8.5e6)).text()).glb); glb = Uint8Array.from(s, c => c.charCodeAt(0)).buffer; }
+  const g = await new GLTFLoader().parseAsync(glb, ''); for (const o of [...g.scene.children]) lib[o.name] = o;
   { const pm = new T.PMREMGenerator(ren), es = new T.Scene(), m = sky.clone(); weather(0); m.scale.setScalar(.1); es.add(m); sky.material.uniforms.sc.value.multiplyScalar(.25); scene.environment = pm.fromScene(es, .02).texture; pm.dispose(); }
   build(); reset(load0()); $('bar').hidden = true; $('btns').hidden = false; $('again').hidden = !load0(); if (load0()) $('go').textContent = 'Devam et'; $('go').focus();
   G.mode = 'menu'; ren.setAnimationLoop(frame);
