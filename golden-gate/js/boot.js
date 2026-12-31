@@ -1,0 +1,31 @@
+// Dünya kurulumu — oyun ve test sahnesi ortak kullanır
+import { THREE, loadBin, loadJSON, loadImg, pixels, setHeights, setCSM, BR, U } from './core.js';
+import { CSM } from '../lib/CSM.js';
+import { Land, buildNet } from './land.js';
+import { City } from './city.js';
+import { buildBridge, setLampNight } from './bridge.js';
+import { Env, Water, TODS, sunDir } from './env.js';
+import { Trees } from './trees.js';
+import { Streets, cutEnds } from './streets.js';
+import { Post } from './post.js';
+export async function boot(canvas, q, say = () => { }) {
+  const R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); R.shadowMap.enabled = true; R.shadowMap.type = q > 1 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; R.info.autoReset = false;
+  if (!R.capabilities.isWebGL2) throw new Error('Bu oyun WebGL2 destekleyen bir tarayıcı ister.');
+  const L = ['road', 'walk', 'grass', 'dry', 'rock', 'sand', 'conc', 'plas', 'crk'], D = 'tex/t_';
+  const F = ['sid', 'stu', 'br1', 'br2', 'bit'];
+  const [hi, city, bld, tb, tj, sat, gr, tm, lv, ...rest] = await Promise.all([loadImg('data/height.png'), loadJSON('data/city.json'), loadBin('data/bld.bin'), loadBin('data/trees.bin'), loadJSON('data/trees.json'), loadImg('tex/sat.jpg'), loadImg('tex/ground.jpg'), loadImg('tex/trees.png'), loadImg('tex/leaves.webp'), ...L.map(k => loadImg(D + k + '_d.jpg')), ...L.map(k => loadImg(D + k + '_n.jpg')), ...['gold', 'day', 'set', 'night'].map(k => loadImg('tex/sky_' + k + '.jpg')), ...F.map(k => loadImg(D + k + '_d.jpg')), ...F.map(k => loadImg(D + k + '_n.jpg'))]);
+  const wait = () => new Promise(r => setTimeout(r, 0)); say('Arazi oluşturuluyor'); await wait(); setHeights(hi); Object.assign(BR, { cx: city.bridge.cx, hy: city.bridge.hy });
+  const arr = (imgs, srgb, sz = q > 1 ? 1024 : 512) => { const L = imgs, d = new Uint8Array(sz * sz * 4 * L.length); imgs.forEach((im, i) => d.set(pixels(im, sz, sz), i * sz * sz * 4)); const t = new THREE.DataArrayTexture(d, sz, sz, L.length); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = q > 1 ? 8 : 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+  const A = { sat, ground: gr, leaves: lv, trees: tj, treesBin: tb, treeMap: pixels(tm), dA: arr(rest.slice(0, L.length), 1), nA: arr(rest.slice(L.length, L.length * 2)), fA: arr(rest.slice(-10, -5), 1, 512), fN: arr(rest.slice(-5), 0, 512) };
+  say('Sokaklar çiziliyor'); await wait(); buildNet(city); cutEnds(city); const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, .35, 24000); camera.position.set(200, 80, 1500);
+  const land = new Land(R, A, city, q), env = new Env(R, scene, q); ['gold', 'day', 'set', 'night'].forEach((k, i) => env.load(k, rest[L.length * 2 + i])); scene.add(land.group); const streets = new Streets(land); scene.add(streets.group); say('Golden Gate kuruluyor'); await wait(); const bridge = buildBridge(A); scene.add(bridge); const water = new Water(land); scene.add(water.mesh);
+  say('45.946 bina yükseliyor'); await wait(); const town = new City(bld, land, A); for (const p of town.build()) { say('Şehir kuruluyor %' + Math.round(p * 100)); await wait(); } scene.add(town.group); say('Ağaçlar dikiliyor'); await wait(); const trees = new Trees(R, A, city, land, q); scene.add(trees.group);
+  const csm = new CSM({ camera, parent: scene, cascades: q > 0 ? 3 : 2, maxFar: q > 1 ? 1100 : q > 0 ? 700 : 260, mode: 'custom', customSplitsCallback: (n, a, f, o) => { o.push(...(n === 3 ? [28 / f, 170 / f, 1] : [40 / f, 1])); }, shadowMapSize: q > 1 ? 2048 : q > 0 ? 1536 : 1024, lightDirection: sunDir.clone().negate(), lightIntensity: 3, lightNear: 1, lightFar: 3000, lightMargin: 500, shadowBias: -.00012 }); csm.fade = false;
+  csm.lights.forEach((l, i) => { l.shadow.normalBias = [.03, .12, .5][i]; l.shadow.radius = 1.6; }); setCSM(csm); const post = new Post(R, q);
+  const W = { R, scene, camera, land, env, bridge, water, town, trees, csm, post, q, city };
+  W.setTOD = k => { env.apply(k); const t = TODS[k]; csm.lightDirection.copy(sunDir).negate(); csm.lights.forEach(l => { l.color.setRGB(...t.sun); l.intensity = t.si; }); setLampNight(Math.max(t.night, 0)); W.tod = k; };
+  W.resize = (w, h, dpr) => { R.setPixelRatio(1); R.setSize(w * dpr | 0, h * dpr | 0, false); camera.aspect = w / h; camera.updateProjectionMatrix(); csm.updateFrustums(); post.size(w * dpr | 0, h * dpr | 0); };
+  W.world = (x, z, b = 1) => { land.update(x, z, b); streets.update(x, z, b); water.update(camera.position.x, camera.position.z); town.update(x, z, q > 1 ? 420 : q > 0 ? 300 : 170); trees.update(x, z); };
+  W.draw = o => { camera.updateMatrixWorld(); csm.update(); R.info.reset(); post.render(scene, camera, { t: TODS[W.tod], mb: 0, car: new THREE.Vector3(0, -999, 0), ...o }); };
+  return W;
+}
