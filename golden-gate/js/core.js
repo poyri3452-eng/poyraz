@@ -21,9 +21,11 @@ let done = 0, total = 0; let onProg = () => { };
 export const setProgress = f => onProg = f;
 const track = p => { total++; return p.then(r => { done++; onProg(done / total); return r; }); };
 const ok = r => { if (!r.ok) throw new Error(r.url.split('/').pop() + ' yüklenemedi (' + r.status + ')'); return r; };
-export const loadBin = u => track(fetch(u).then(ok).then(r => r.json()).then(t => { const s = atob(t), d = new Uint8Array(s.length); for (let i = 0; i < d.length; i++) d[i] = s.charCodeAt(i); return d.buffer; }));   // base64 JSON
-export const loadJSON = u => track(fetch(u).then(ok).then(r => r.json()));
-export const loadImg = u => track(new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(u + ' yüklenemedi')); i.src = u; }));
+// tek dosyalık sürümde (tools/tek-dosya.mjs) dosyalar sayfanın içinden gelir: window.PAKET(yol) → metin ya da blob adresi
+const PK = globalThis.PAKET, json = u => PK ? new Promise(r => setTimeout(() => r(JSON.parse(PK(u))))) : fetch(u).then(ok).then(r => r.json());
+export const loadBin = u => track(json(u).then(t => { const s = atob(t), d = new Uint8Array(s.length); for (let i = 0; i < d.length; i++) d[i] = s.charCodeAt(i); return d.buffer; }));   // base64 JSON
+export const loadJSON = u => track(json(u));
+export const loadImg = u => track(new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(u + ' yüklenemedi')); i.src = PK ? PK(u) : u; }));
 export function pixels(img, w = img.width, h = img.height) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, w, h); return x.getImageData(0, 0, w, h).data;

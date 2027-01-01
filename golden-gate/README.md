@@ -4,6 +4,8 @@ Tarayıcıda çalışan açık dünya sürüş oyunu: gerçek yükseklik ve hari
 
 Çalıştırmak için klasörü herhangi bir statik sunucuyla aç: `python3 -m http.server` ve `http://localhost:8000/`.
 
+Tek dosyalık sürüm: `npm i --no-save esbuild && node tools/tek-dosya.mjs`. Çıkan `dist/index.html` çift tıklayınca internetsiz açılır.
+
 - `js/main.js` oyun döngüsü, kamera, polis, görevler, göstergeler
 - `js/phys.js` araç fiziği ve çarpışma, `js/traffic.js` trafik ve rota, `js/peds.js` yayalar
 - `js/cars.js` araç modelleri, `js/props.js` sokak eşyaları, `js/fx.js` parçacıklar, `js/audio.js` ses
