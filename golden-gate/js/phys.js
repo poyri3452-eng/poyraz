@@ -1,8 +1,10 @@
 // Araç fiziği: tek iz (bisiklet) modeli, kayma açısı eğrisi, yük transferi, zıplama ve çarpışma
-import { THREE, ground, terrain, onDeck, BR, blat, bang, bx, clamp, lerp, angDiff } from './core.js';
+import { THREE, ground, terrain, deckEdge, clamp, lerp, angDiff } from './core.js';
+import { M } from './sehir.js';
 import { bgrid } from './city.js';
 import { TYPES } from './cars.js';
 const G = 9.81, n = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e = new THREE.Euler();
+const E0 = {}, E1 = {};
 export const solids = { trees: null, props: null };               // ağaç ve direk sorguları (main bağlar)
 export class Vehicle {
   constructor(type, x, z, h, col, seed = Math.random()) {
@@ -45,7 +47,9 @@ export class Vehicle {
   }
   walls() {
     const t = this.t, sh = Math.sin(this.h), ch = Math.cos(this.h), R = t.W / 2, k = t.L / 2 - R;
-    if (onDeck(this.x, this.z, this.y + 1)) { const z = this.z; if (z > -1380 && z < 1330) { const l = blat(this.x, z), a = bang(z), nx = -Math.cos(a) * Math.sign(l), nz = Math.sin(a) * Math.sign(l); for (const s of [-k, k]) { const ox = sh * s, oz = ch * s, L = Math.abs(blat(this.x + ox, z + oz)), p = L + R - BR.ROAD + .12; if (p > 0 && p < 3) this.impulse(nx, nz, p, ox - nx * R, oz - nz * R, .1, .12); } } return; }
+    if (this.y > terrain(this.x, this.z) + .9 || this.x > -60 && this.x < 60) {       // köprü ve üstyol korkulukları
+      const m0 = deckEdge(this.x, this.z, this.y, E0); if (m0 > -1.2) { for (const s of [-k, k]) { const ox = sh * s, oz = ch * s, x = this.x + ox, z = this.z + oz, m = deckEdge(x, z, this.y, E1); if (m < -4) continue; const p = R - m; if (p > 0 && p < 3 && this.y > terrain(x, z) + .9) this.impulse(E1.nx, E1.nz, p, ox - E1.nx * R, oz - E1.nz * R, .1, .12); } return; }
+    }
     for (const s of [-k, 0, k]) {
       const ox = sh * s, oz = ch * s; let px = this.x + ox, pz = this.z + oz;
       for (const b of bgrid.get(Math.floor(px / 32) * 4096 + Math.floor(pz / 32)) || []) { if (b[4] < this.y) continue; const dx = b[2] - b[0], dz = b[3] - b[1], u = clamp(((px - b[0]) * dx + (pz - b[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1), cx = px - b[0] - dx * u, cz = pz - b[1] - dz * u, d = Math.hypot(cx, cz); if (d < R && d > 1e-4) { const nx = cx / d, nz = cz / d; this.impulse(nx, nz, R - d, ox - nx * R, oz - nz * R); px = this.x + ox; pz = this.z + oz; } }

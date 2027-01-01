@@ -1,13 +1,15 @@
 // Gökyüzü (gerçek HDRI), okyanus, günün saatleri
+import { M } from './sehir.js';
 import { THREE, U, lit, NOISE, X0, Z0, NX, NZ, S, lerp } from './core.js';
 const D = Math.PI / 180;
 export const TODS = {
   gold: { ad: 'Altın saat', sky: 'gold', us: .6003, az: 262, el: 19, sun: [1, .76, .50], si: 8.6, sm: 1.5, tint: [1.05, 1, .95], env: 1.4, fog: 3.4e-5, fh: 420, lay: 0, exp: 1.22, night: 0, w: 0 },
   day: { ad: 'Öğlen', sky: 'day', us: .5951, az: 205, el: 44, sun: [1, .94, .84], si: 8.2, sm: 1.9, tint: [1, .99, .96], env: 1.3, fog: 3e-5, fh: 500, lay: 0, exp: 1.02, night: 0, w: 0 },
   set: { ad: 'Gün batımı', sky: 'set', us: .6119, az: 278, el: 5.5, sun: [1, .46, .19], si: 3.4, sm: 1.0, tint: [1.12, .97, .92], env: .85, fog: 5.5e-5, fh: 380, lay: 0, exp: 1.12, night: .28, w: 0 },
-  fog: { ad: 'Karl (sis)', sky: 'gold', us: .6003, az: 100, el: 17, sun: [1, .8, .58], si: 3.9, sm: .95, tint: [1.0, 1, 1.02], env: .85, fog: 5e-5, fh: 400, lay: .0105, exp: 1, night: .06, w: .4 },
+  fog: { ad: M.fog, sky: 'gold', us: .6003, az: 100, el: 17, sun: [1, .8, .58], si: 3.9, sm: .95, tint: [1.0, 1, 1.02], env: .85, fog: 5e-5, fh: 400, lay: .0105, exp: 1, night: .06, w: .4 },
   night: { ad: 'Gece', sky: 'night', us: .5579, az: 150, el: 42, sun: [.55, .68, 1], si: .55, sm: .11, tint: [.55, .68, 1.0], env: 1.5, fog: 4.5e-5, fh: 380, lay: 0, exp: 1.75, night: 1, w: .15 },
 };
+for (const k in TODS) TODS[k].az += M.rot;
 export const sunDir = new THREE.Vector3(0, 1, 0);
 export const SKY = {
   uSky: { value: null }, uSun: { value: sunDir }, uUs: { value: .6 }, uAz: { value: 0 }, uSm: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uSunC: { value: new THREE.Vector3(1, 1, 1) }, uSi: { value: 1 },
@@ -58,8 +60,8 @@ export class Water {
         vec2 n=((a.rg-.5)*f1*.8+(b.gr-.5)*f1*.65+(c.rg-.5)*f2*.8+(d.rg-.5)*.5)*(.42+.75*gust);gN=normalize(vec3(-n.x,1.,-n.y));
         gR=mix(.07,.24,smoothstep(20.,2200.,ds))+.05*gust;
         vec2 muv=(p-vec2(${X0}.,${Z0}.)+2.5)/vec2(${NX * S}.,${NZ * S}.);float dep=20.-texture2D(nT,muv).b*255.;bool inn=all(greaterThan(muv,vec2(0.)))&&all(lessThan(muv,vec2(1.)));if(!inn)dep=30.;
-        vec3 deep=mix(vec3(.006,.030,.031),vec3(.010,.042,.036),gust);vec3 sh=vec3(.055,.105,.075);vec3 w=mix(sh,deep,smoothstep(0.,7.,dep+gust*2.));
-        float crest=(a.b+c.b+b.b)/3.;vec3 V=normalize(cameraPosition-vW);w+=vec3(.01,.045,.035)*smoothstep(.5,.75,crest)*f2*max(0.,uSun.y+.2);
+        vec3 deep=mix(vec3(.006,.030,.031),vec3(.010,.042,.036),gust);vec3 sh=vec3(.055,.105,.075);${M.id === 'ny' ? 'deep=mix(vec3(.012,.026,.026),vec3(.019,.036,.033),gust);sh=vec3(.045,.066,.050);' : ''}vec3 w=mix(sh,deep,smoothstep(0.,7.,dep+gust*2.));
+        float crest=(a.b+c.b+b.b)/3.;vec3 V=normalize(cameraPosition-vW);w+=vec3(${M.id === 'ny' ? '.008,.018,.016' : '.01,.045,.035'})*smoothstep(.5,.75,crest)*f2*max(0.,uSun.y+.2);
         float sw=sin(dep*2.4+t*.75+fbm(p*.06)*5.);float foam=smoothstep(2.6,.3,dep)*(.4+.6*smoothstep(.1,.9,sw))*smoothstep(.36,.6,fbm(p*.42+t*.06)+.12*sw);foam=max(foam,smoothstep(.70,.80,crest+.25*(gust-.5))*.55*f2*smoothstep(.45,.65,gust)*smoothstep(.45,.6,vn(p*1.3+t*.2)));
         // köprü ayaklarındaki köpük
         float pf=0.;foam=clamp(foam+pf,0.,1.);

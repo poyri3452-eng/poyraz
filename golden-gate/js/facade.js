@@ -1,8 +1,9 @@
 // Cephe malzemesi: taranmış duvar dokuları + analitik gömme pencereler (gerçek paralaks, söve gölgesi, oda içi)
+import { isNY } from './sehir.js';
 import { THREE, lit, U, NOISE, PR, PROBE } from './core.js';
 import { sunDir } from './env.js';
 // San Francisco boya paleti (sRGB): çoğu beyaz, krem ve gri; arada canlı Viktoryen renkler
-const HEX = ['e8ded0','efe9dc','8fb3c4','d6d3cb','f0e2b6','a7bfc9','e9d9b4','6f8ba0','c6cfba','d9c08a','a3b5a8','e6b98a','4f6f86','e5cfc8','b08f6e','ecd58c','e6cb8c','c98f6b','5d7385','dfe6e6','f3ecdd','b5563f','8b9b86','d8cdb8'];
+const HEX = isNY ? ['6a4634','8c4b38','c8b18c','7a5240','a35c46','d9d0be','71392c','b79a76','9c5a44','c9c0ae','5d3d30','e0d9ca','8a5a44','a8a198','b06a50','d3c3a2','7d3f30','e6e1d6','94705a','bfae93','653328','ccc6ba','a67c5e','cfc0a8'] : ['e8ded0','efe9dc','8fb3c4','d6d3cb','f0e2b6','a7bfc9','e9d9b4','6f8ba0','c6cfba','d9c08a','a3b5a8','e6b98a','4f6f86','e5cfc8','b08f6e','ecd58c','e6cb8c','c98f6b','5d7385','dfe6e6','f3ecdd','b5563f','8b9b86','d8cdb8'];
 const lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
 export const PALN = HEX.length, PAL = HEX.map(h => [0, 2, 4].map(i => lin(parseInt(h.slice(i, i + 2), 16)) * .86));
 export function facadeMaterial(A) {
@@ -10,6 +11,7 @@ export function facadeMaterial(A) {
     Object.assign(s.uniforms, PR, { uNight: U.uNight, fA: { value: A.fA }, fN: { value: A.fN }, uPal: { value: PAL.flat() }, uSun: { value: sunDir } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aA;attribute vec4 aT;varying vec4 vA;varying vec4 vT;varying vec3 vWp;varying vec3 vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA=aA;vT=aT;vWp=position;vWn=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+${isNY ? '#define NY' : ''}
 varying vec4 vA;varying vec4 vT;varying vec3 vWp;varying vec3 vWn;uniform float uNight;uniform vec3 uSun;uniform highp sampler2DArray fA,fN;uniform float uPal[${PALN * 3}];${NOISE}${PROBE}
 float gRo,gMe,gSh,gGl,gAo;vec3 gEm,gN;
 float bx(float x,float a,float b,float w){return smoothstep(a-w,a+w,x)-smoothstep(b-w,b+w,x);}
@@ -35,14 +37,21 @@ if(ty>15.5&&ty<16.5){ // kiremit / arduvaz
  float cl=step(.45,fract(s1*.37));vec2 q=vec2(vA.x/.24,vA.y/.36);float rw=floor(q.y);q.x+=cl<.5?.5*mod(rw,2.):0.;float id2=h21(vec2(floor(q.x),rw)+s2);vec3 rc=cl>.5?vec3(.40,.13,.065):fract(s1*.61)>.5?vec3(.085,.088,.095):vec3(.15,.115,.09);float t2=smoothstep(60.,18.,dist);
  float wv=cos(6.2832*q.x),ed=smoothstep(.16,.0,fract(q.y));col=rc*(.72+.5*id2)*(.75+.4*dirt);col*=1.-t2*(.5*ed+(cl>.5?.35*smoothstep(-.3,-1.,wv):.4*smoothstep(.44,.5,abs(fract(q.x)-.5))));if(cl>.5)gN=normalize(gN+Tn*sin(6.2832*q.x)*.5*t2);gRo=.78;
 }
-if(ty>16.5){float ly=vA.y/.14,lf=fract(ly),lw=fwidth(ly);col=wall*mix(vec3(1.),texture(fA,vec3(vA.xy*.55,0.)).rgb*2.,.6)*(1.-.42*bx(lf,.88,1.02,lw*.5+.02)*smoothstep(.9,.35,lw))*(.86+.24*dirt);float vr=length(vA.xy-vec2(vA.z*.5,.75));col=mix(col,trim*.9,smoothstep(.36,.33,vr));col=mix(col,vec3(.03),smoothstep(.26,.24,vr)*(.6+.4*step(.5,fract(vA.y/.07))));gRo=.65;}
-if(ty>8.5&&ty<9.5||ty>10.5&&ty<14.5||ty>15.5)gEm+=col*uNight*vec3(1.,.6,.3)*.22;
+if(ty>17.5&&ty<18.5){ // ahşap: su kulesi, bank, teras
+ float pl=vA.x/.13,pf=fract(pl);col=mix(vec3(.17,.115,.07),vec3(.27,.24,.20),h21(vec2(floor(pl),s1))*.7+.3*dirt)*(.7+.5*fbm(vec2(vA.x*9.,vA.y*.8)));col*=1.-.55*smoothstep(.42,.5,abs(pf-.5))*tf;float hp=abs(fract(vA.y/.75)-.5)*.75;col=mix(col,vec3(.05),smoothstep(.03,.02,hp)*.8);gRo=.9;
+}else if(ty>18.5&&ty<19.5){ // yaprak ve çiçek
+ float n1=vn(vWp.xz*17.+vWp.y*13.),n2=h21(floor(vWp.xz*26.)+floor(vWp.y*26.)*3.);col=mix(vec3(.025,.055,.014),vec3(.10,.17,.04),n1)*(.6+.8*n2);vec3 fl=fract(s2*.37)>.66?vec3(.62,.05,.06):fract(s2*.37)>.33?vec3(.75,.30,.45):vec3(.80,.66,.10);col=mix(col,fl*(.6+.6*n2),step(.72,h21(floor(vWp.xz*19.)+floor(vWp.y*19.)*5.))*smoothstep(-.3,.6,Nw.y+.3)*step(.25,fract(s1*.53)));gN=normalize(Nw+(vec3(n2,h21(floor(vWp.xy*26.)),n1)-.5)*1.3);gRo=.8;
+}else if(ty>19.5){ // fener camı
+ col=vec3(.75,.66,.48);gEm+=vec3(1.,.66,.30)*uNight*5.;gRo=.25;
+}
+if(ty>16.5&&ty<17.5){float ly=vA.y/.14,lf=fract(ly),lw=fwidth(ly);col=wall*mix(vec3(1.),texture(fA,vec3(vA.xy*.55,0.)).rgb*2.,.6)*(1.-.42*bx(lf,.88,1.02,lw*.5+.02)*smoothstep(.9,.35,lw))*(.86+.24*dirt);float vr=length(vA.xy-vec2(vA.z*.5,.75));col=mix(col,trim*.9,smoothstep(.36,.33,vr));col=mix(col,vec3(.03),smoothstep(.26,.24,vr)*(.6+.4*step(.5,fract(vA.y/.07))));gRo=.65;}
+if(ty>8.5&&ty<9.5||ty>10.5&&ty<14.5||ty>15.5&&ty<19.5)gEm+=col*uNight*vec3(1.,.6,.3)*.22;
 if(ty<7.5||ty>9.5&&ty<10.5||ty>14.5&&ty<15.5){
  float bay=0.;if(ty>9.5){bay=1.;ty=ty>14.5?1.:0.;}
  float u=vA.x,v=vA.y,L=vA.z,Ht=vA.w,front=step(.5,fr);
- float fh=ty<.5?3.3:ty<2.5?3.2:ty<3.5?3.7:ty<4.5?3.9:ty<5.5?4.1:3.;
+ float fh=ty<.5?3.3:ty<2.5?3.2:ty<3.5?3.7:ty<4.5?3.9:ty<5.5?4.1:ty<6.5?3.:3.5;
  {float cr=ty<2.5?.95:.3;fh=max(2.4,(Ht-cr)/max(1.,floor((Ht-cr)/fh+.45)));}
- float bw=bay>.5?L:ty<.5?1.9:ty<1.5?2.7:ty<2.5?2.5:ty<3.5?1.8:ty<4.5?1.5:ty<5.5?3.4:5.;float n=max(1.,floor(L/bw+.5));bw=L/n;
+ float bw=bay>.5?L:ty<.5?1.9:ty<1.5?2.7:ty<2.5?2.5:ty<3.5?1.8:ty<4.5?1.5:ty<5.5?3.4:ty<6.5?5.:2.9;float n=max(1.,floor(L/bw+.5));bw=L/n;
  vec2 id=floor(vec2(u/bw,v/fh)),m=vec2(fract(u/bw)*bw,fract(v/fh)*fh);vec2 fw=vec2(fwidth(u),fwidth(v))*.6+.0015;float lod=smoothstep(.5,1.5,max(fw.x/bw,fw.y/fh)*4.);
  float rnd=h21(id+vec2(s1*3.1,s2*1.7)+floor(Nw.xz*7.)),rnd2=h21(id*1.7+vec2(s2,s1));
  // ---- açıklık seçimi: P konum, R dikdörtgen, D derinlik, K tür (1 pencere 2 garaj 3 kapı 4 vitrin)
@@ -53,15 +62,41 @@ if(ty<7.5||ty>9.5&&ty<10.5||ty>14.5&&ty<15.5){
  else if(ty<3.5){R=vec4(.22,bw-.22,.95,3.05);D=.42;cas=0.;rail=0.;sash=.04;}
  else if(ty<4.5){R=vec4(.035,bw-.035,.95,3.84);D=.05;cas=0.;rail=0.;sash=.0;}
  else if(ty<5.5){R=vec4(.42,bw-.42,.95,3.35);D=.24;cas=0.;rail=0.;vm=3.;hm=3.;sash=.05;}
- else{R=vec4(-9.,bw+9.,1.05,2.6);D=.5;cas=0.;K=5.;}
+ else if(ty<6.5){R=vec4(-9.,bw+9.,1.05,2.6);D=.5;cas=0.;K=5.;}
+ else{float w=fract(s1*.31)>.5?2.3:1.75;R=vec4((bw-w)*.5,(bw+w)*.5,.55,3.05);D=.38;cas=0.;rail=0.;sash=.05;}
+#ifdef NY
+ if(ty<.5){R=vec4((bw-1.)*.5,(bw+1.)*.5,.72,2.74);cas=fract(s1*.37)>.4?.12:.05;}
+ else if(ty<1.5){R=vec4((bw-1.12)*.5,(bw+1.12)*.5,.86,2.52);vm=0.;cas=fract(s1*.37)>.5?.09:0.;D=.2;}
+ else if(ty<2.5){R=vec4(.34,bw-.34,.62,2.78);vm=1.;cas=0.;D=.34;}
+ else if(ty<3.5){R=vec4(.34,bw-.34,.95,2.85);D=.24;rail=1.;sash=.05;}
+#endif
  if(front<.5&&bay<.5&&ty<2.5&&h21(id*3.3+s1)<.45)K=0.;
  if(K<4.5)R.w=min(R.w,fh-.36);if(R.w-R.z<.7||id.y*fh+R.w>Ht-.2||v<0.)K=0.;
- if(gnd&&bay<.5&&fr>.5&&ty<1.5&&L>3.4){float bw2=(L>6.2?L/max(1.,floor(L/7.+.5)):6.2),px=mod(u,bw2)-min(bw2,L)*.5;P=vec2(px,v);K=0.;cas=.13;rail=0.;
+ bool shop=ty>1.5&&ty<3.5;
+#ifdef NY
+ shop=shop||ty>.5&&ty<1.5&&fract(s2*.37)>.36||ty>3.5&&ty<4.5||ty>6.5;
+#endif
+ if(gnd&&bay<.5&&fr>.5&&ty<1.5&&L>3.4&&!shop){float bw2=(L>6.2?L/max(1.,floor(L/7.+.5)):6.2),px=mod(u,bw2)-min(bw2,L)*.5;P=vec2(px,v);K=0.;cas=.13;rail=0.;
+   #ifdef NY
+   if(px<.75){P=m;K=1.;cas=.1;rail=1.;if(abs(px-1.75)<1.1)K=0.;}else{K=3.;R=vec4(1.2,2.3,-4.,2.95);D=.4;}
+#else
    if(px<.75&&L>4.6){K=2.;R=vec4(-2.3,.35,-4.,2.35);D=.22;}else if(px>=.75){K=3.;R=vec4(1.2,2.3,-4.,2.95);D=L>5.?.85:.3;}
-   if(L<=4.6){K=3.;R=vec4(-.5,.55,-4.,2.95);D=.3;}}
- else if(gnd&&bay<.5&&fr>.5&&ty<3.5&&ty>1.5){float nn=max(1.,floor(L/4.2+.5)),sb=L/nn;P=vec2(mod(u,sb),v);K=4.;R=vec4(.22,sb-.22,.42,2.82);D=.22;cas=.08;rail=0.;vm=1.;rnd=h21(vec2(floor(u/sb),s2));}
+   if(L<=4.6){K=3.;R=vec4(-.5,.55,-4.,2.95);D=.3;}
+#endif
+ }
+ else if(gnd&&bay<.5&&fr>.5&&shop){float nn=max(1.,floor(L/4.2+.5)),sb=L/nn;P=vec2(mod(u,sb),v);K=4.;R=vec4(.22,sb-.22,.42,2.82);D=.22;cas=.08;rail=0.;vm=1.;rnd=h21(vec2(floor(u/sb),s2));}
  // ---- duvar
  vec2 sc=vec2(u+s1*.37,v+s2*.11);vec3 tn=vec3(.5,.5,.8);float lap=0.;
+#ifdef NY
+ float ck=fract(s1*.173+s2*.057);
+ if(ty<.5&&ck<.55){vec3 t=texture(fA,vec3(sc*.42,1.)).rgb*2.;tn=texture(fN,vec3(sc*.42,1.)).rgb;vec2 rb=vec2(u/.92+.5*mod(floor(v/.42),2.),v/.42);vec2 re=min(fract(rb),1.-fract(rb))*vec2(.92,.42);float jt=1.-smoothstep(.004,.014+fw.x,min(re.x,re.y));col=mix(vec3(.155,.075,.046),vec3(.235,.128,.082),fract(s2*.29))*mix(vec3(1.),t,.7)*(.86+.24*h21(floor(rb)+s1))*(1.-.35*jt*tf);trim=col*1.25;gRo=.9;}
+ else if(ty<2.5&&(ty<1.5||ck<.5)){float b=step(.45,fract(s1*.137));vec2 q=sc*(b>.5?.42:.55);vec3 t=texture(fA,vec3(q,2.+b)).rgb;tn=texture(fN,vec3(q,2.+b)).rgb;vec3 a0=textureLod(fA,vec3(q,2.+b),9.).rgb;vec3 w0=mix(vec3(lum),wall,.66)*.66;if(lum>.42)w0*=.82;col=w0*clamp(mix(vec3(dot(t,vec3(.333))/dot(a0,vec3(.333))),t/a0,.3)*tf+1.-tf,.3,1.9)*(.9+.2*vn(sc*.5));trim=fract(s2*.31)>.5?vec3(.50,.45,.37):fract(s2*.31)>.2?vec3(.36,.335,.30):col*.9;gRo=.88;}
+ else if(ty<2.5){vec3 t=texture(fA,vec3(sc*.42,1.)).rgb*2.;tn=texture(fN,vec3(sc*.42,1.)).rgb;col=mix(vec3(.60,.57,.50),vec3(.34,.36,.36),step(.6,fract(s2*.19)))*mix(vec3(1.),t,.35);if(fract(s2*.19)>.88)col=vec3(.045,.05,.05);trim=col*1.06;float cp=min(m.x,bw-m.x);col*=1.-.38*smoothstep(.20,.26,cp)*step(cp,.34);float flu=smoothstep(.35,.5,abs(fract(m.x/.075)-.5));col*=1.-.25*flu*step(cp,.18)*tf;gRo=.6;}
+ else if(ty<3.5){float bk=step(.62,ck);vec3 t=texture(fA,vec3(sc*.3,4.)).rgb/vec3(.23,.145,.08);tn=texture(fN,vec3(sc*.3,4.)).rgb;vec3 bs=mix(vec3(.50,.45,.365),vec3(.40,.375,.335),fract(s2*.53));if(bk>.5){t=texture(fA,vec3(sc*.42,3.)).rgb;t/=textureLod(fA,vec3(.5,.5,3.),9.).rgb;tn=texture(fN,vec3(sc*.42,3.)).rgb;bs=mix(vec3(.30,.17,.11),vec3(.42,.32,.21),fract(s2*.71));}col=bs*mix(vec3(1.),vec3(dot(t,vec3(.333))),.55*tf+.1);vec2 rb=vec2(u/1.2+.5*mod(floor(v/.62),2.),v/.62);vec2 re=min(fract(rb),1.-fract(rb))*vec2(1.2,.62);col*=(1.-bk)*(.90+.16*h21(floor(rb)+s2))*(1.-.4*(1.-smoothstep(.006,.016+fw.x,min(re.x,re.y)))*tf)+bk;trim=bs*1.05;
+  float inw=bx(m.x,R.x,R.y,fw.x)*step(fh,v)*step(v,Ht-fh*1.2);vec3 spn=fract(s1*.61)>.5?bs*.42:vec3(.075,.085,.085);col=mix(col,spn*(.85+.3*bx(fract(m.y/fh+.1),.1,.3,.02)),inw*.9);gAo*=1.-.22*inw;gRo=mix(.86,.55,inw);}
+ else if(ty>6.5){vec3 t=texture(fA,vec3(sc*.3,4.)).rgb/vec3(.23,.145,.08);col=(fract(s1*.17)>.62?vec3(.07,.065,.058):fract(s1*.17)>.3?vec3(.52,.50,.455):vec3(.33,.325,.31))*mix(1.,dot(t,vec3(.333)),.35);col*=1.-.3*(1.-smoothstep(.01,.03+fw.y,abs(m.y-.1)))*tf;trim=col;gRo=.62;}
+ else
+#endif
  if(ty<.5){vec2 q=sc*.55;vec3 t=texture(fA,vec3(q,0.)).rgb*2.;tn=texture(fN,vec3(q,0.)).rgb;float shg=step(.8,fract(s2*.077))*(1.-bay);
    float r=.14,ly=v/r,lf=fract(ly),lw=fwidth(ly);lap=bx(lf,.88,1.02,lw*.5+.02)*smoothstep(.9,.35,lw);float bj=h21(vec2(floor(ly),floor(u/3.7+h21(vec2(floor(ly),s1))*9.)));col=wall*mix(vec3(1.),t,.6)*(.95+.09*bj);
    if(shg>.5){float sx=u/.16+.37*floor(ly);float sj=smoothstep(.93,1.,fract(sx));col=mix(vec3(.17,.125,.09),wall*.6,.35)*(.7+.6*h21(vec2(floor(sx),floor(ly))))*(1.-.5*sj*tf);}
@@ -69,10 +104,13 @@ if(ty<7.5||ty>9.5&&ty<10.5||ty>14.5&&ty<15.5){
  else if(ty<2.5){vec3 t=texture(fA,vec3(sc*.42,1.)).rgb*2.;tn=texture(fN,vec3(sc*.42,1.)).rgb;col=wall*mix(vec3(1.),t,.8);}
  else if(ty>4.5&&ty<5.5){float b=step(.5,fract(s1*.137));vec2 q=sc*(b>.5?.42:.55);vec3 t=texture(fA,vec3(q,2.+b)).rgb;tn=texture(fN,vec3(q,2.+b)).rgb;vec3 far_=texture(fA,vec3(q,2.+b),4.).rgb;col=mix(t,far_,1.-tf)*mix(vec3(1.),vec3(1.05,.72,.60),fract(s2*.43))*.95;if(fract(s2*.093)<.22)col=wall*dot(t,vec3(1.5));}
  else{vec3 t=texture(fA,vec3(sc*.3,4.)).rgb*2.;tn=texture(fN,vec3(sc*.3,4.)).rgb;col=mix(vec3(.50,.47,.42),wall*.8,.4)*(fract(s1*.17)>.6?.5:1.)*mix(vec3(1.),t,.5);if(ty>3.5&&ty<4.5){float fin=1.-bx(mod(u,bw),.05,bw-.05,fw.x);vec3 sp=fract(s1*.23)>.6?vec3(.07,.11,.12):fract(s1*.23)>.3?vec3(.05,.075,.11):vec3(.09,.095,.10);col=mix(sp,vec3(.34,.35,.36),fin);gGl=(1.-fin)*.85;gMe=.7;gRo=mix(.08,.35,fin);vec2 w2=(vec2(rnd,rnd2)-.5)*.016;gN=normalize(Nw+(1.-fin)*(Tn*w2.x+vec3(0.,w2.y,0.)));}}
- if(ty<3.5||ty>4.5)gN=normalize(gN+(Tn*(tn.x*2.-1.)+vec3(0.,tn.y*2.-1.,0.))*.9*tf);if(ty>.5&&(ty<3.5||ty>4.5))gRo=mix(.88,tn.z,.4*tf);
+ if(ty<3.5||ty>4.5)gN=normalize(gN+(Tn*(tn.x*2.-1.)+vec3(0.,tn.y*2.-1.,0.))*.9*tf);if(ty>.5&&(ty<3.5||ty>4.5&&ty<6.5))gRo=mix(.88,tn.z,.4*tf);
  // zemin kat kaplaması + cumba göğüs panelleri
+ #ifndef NY
  if(ty<1.5){float zk=fract(s1*.23+s2*.11);if(bay<.5&&fr>.5&&v<fh-.02&&zk>.35){vec3 zc;if(zk>.72){vec2 q=vec2(u,v)*.55;zc=texture(fA,vec3(q,2.)).rgb*mix(vec3(1.),trim*1.4,.25);}else{vec2 rb=vec2(u/.62+.5*mod(floor(v/.31),2.),v/.31);vec2 re=min(fract(rb),1.-fract(rb))*vec2(.62,.31);float jt=1.-smoothstep(.008,.022,min(re.x,re.y));zc=mix(wall*.62,trim*.62,step(.55,zk))*(.9+.16*h21(floor(rb)))*(1.-.5*jt*tf);}col=mix(zc,col,.0);}
   if(bay>.5&&L>.5){vec2 a0=vec2(.12,.13),b0=vec2(L-.12,.66);float pn=bx(u,a0.x,b0.x,fw.x)*bx(m.y,a0.y,b0.y,fw.y);vec2 pb=bev(vec2(u,m.y),a0,b0,.05);col=mix(col,trim*.94,pn*step(.3,fract(s2*.57)));gN=normalize(gN+(Tn*pb.x+vec3(0.,pb.y,0.))*.9*tf);float fl=1.-smoothstep(.0,.02,abs(length(vec2(fract((u-a0.x)/(b0.x-a0.x)*max(1.,floor(L/.8+.5)))-.5,(m.y-.395)*1.4))-.17));col*=1.-.38*fl*pn*tf*step(.5,fract(s1*.41));float ed=1.-bx(u,.09,L-.09,fw.x);col=mix(col,trim,ed*.9);}}
+ 
+#endif
  // kat hizası silmesi
  float belt=0.;if(ty<2.5&&bay<.5){float by=m.y;belt=bx(by,-.01,.16,fw.y)*step(.5,id.y)*step(v,Ht-1.);if(ty>.5)belt*=step(.4,fract(s1*.29));col=mix(col,trim*.95,belt*fr);gN=normalize(gN+vec3(0.,1.,0.)*(smoothstep(.10,.16,by)-smoothstep(.05,0.,by))*belt*.8*tf*fr);}
  // kir: denizlik altı akıntısı, zemin sıçraması, saçak altı

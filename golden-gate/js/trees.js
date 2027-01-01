@@ -1,5 +1,6 @@
 // Ağaçlar: gerçek modellerden seyreltilmiş taçlar + uzakta impostor kartlar
-import { THREE, X0, Z0, terrain, lit, U, hash, clamp, H } from './core.js';
+import { isNY } from './sehir.js';
+import { THREE, X0, Z0, terrain, lit, U, hash, clamp, H, BR, blat, deckAt } from './core.js';
 import { net, at } from './land.js';
 import { bgrid } from './city.js';
 const T = 64;                                                    // karo
@@ -21,16 +22,16 @@ export class Trees {
   }
   // ---- yerleşim: OSM ağaçları + uydu orman yoğunluğu + sokak ağaçları
   scatter(city, d) {
-    const L = this.L = [], occ = new Set(), add = (x, z, k, s) => { const q = (x / 3 | 0) + ',' + (z / 3 | 0); if (occ.has(q)) return; occ.add(q); const y = terrain(x, z); if (y < 1.5) return; L.push(x, y - .1, z, k, s, hash(x, z) * 6.28); }; const road = (x, z) => this.land.road(x, z);
-    const tr = city.trees; for (let i = 0; i < tr.length; i += 2) { const x = tr[i] / 10, z = tr[i + 1] / 10; if (road(x, z) !== 2) { const emb = x > 5500 && Math.hypot(x - 7600, z - 2600) < 1700 && road(x + 9, z) === 2; add(x, z, emb || hash(x, 5) > .93 ? 3 : hash(z, 1) > .75 ? 2 : 0, .75 + hash(x, z) * .5); } }
+    const L = this.L = [], occ = new Set(), add = (x, z, k, s) => { const q = (x / 3 | 0) + ',' + (z / 3 | 0); if (occ.has(q)) return; occ.add(q); const y = terrain(x, z); if (y < 1.5 || isNY && (z > BR.a - 20 && z < BR.b && Math.abs(blat(x, z)) < 17 || deckAt(x, z, 1e8) > y + .1)) return; L.push(x, y - .1, z, k, s, hash(x, z) * 6.28); }; const road = (x, z) => this.land.road(x, z);
+    const tr = city.trees; for (let i = 0; i < tr.length; i += 2) { const x = tr[i] / 10, z = tr[i + 1] / 10; if (road(x, z) !== 2) { const emb = !isNY && x > 5500 && Math.hypot(x - 7600, z - 2600) < 1700 && road(x + 9, z) === 2; add(x, z, emb || !isNY && hash(x, 5) > .93 ? 3 : hash(z, 1) > .75 ? 2 : 0, .75 + hash(x, z) * .5); } }
     const W = 1100, dn = (x, z) => d[(((z - Z0) / 10 | 0) * W + ((x - X0) / 10 | 0)) * 4] / 255;
-    for (let z = Z0 + 40; z < 5760; z += 9) for (let x = X0 + 40; x < 7960; x += 9) { const v = dn(x, z); if (v < .12) continue; const r = hash(x, z); if (r > v * .85) continue; const px = x + (hash(z, x) - .5) * 8, pz = z + (hash(x + 3, z) - .5) * 8; if (road(px, pz) || road(px + 3, pz) || road(px, pz + 3)) continue; add(px, pz, hash(px, 9) < .62 ? 1 : hash(px, 9) < .9 ? 2 : 0, .6 + hash(pz, 3) * .75); }
+    for (let z = Z0 + 40; z < Z0 + 8960; z += 9) for (let x = X0 + 40; x < X0 + 10960; x += 9) { const v = dn(x, z); if (v < .12) continue; const r = hash(x, z); if (r > v * .85) continue; const px = x + (hash(z, x) - .5) * 8, pz = z + (hash(x + 3, z) - .5) * 8; if (road(px, pz) || road(px + 3, pz) || road(px, pz + 3)) continue; add(px, pz, hash(px, 9) < (isNY ? .04 : .62) ? 1 : hash(px, 9) < .9 ? 2 : 0, .6 + hash(pz, 3) * .75); }
     const o = {}, hit = (x, z, r) => { for (const e of bgrid.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)) || []) { const dx = e[2] - e[0], dz = e[3] - e[1], t = clamp(((x - e[0]) * dx + (z - e[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(e[0] + dx * t - x, e[1] + dz * t - z) < r) return 1; } return 0; };
     // Sokak ağaçları: uydudan ölçülen yeşillik ne diyorsa o kadar; bordürden 0.9 m içeride, tür sokak boyunca aynı
     const nv = (x, z) => d[(((z - Z0) / 10 | 0) * W + ((x - X0) / 10 | 0)) * 4 + 1] / 255 * .6;
-    for (const E of net.edges) { if (E.c < 2 || E.c > 5 || E.link || E.br || E.len < 22) continue; const sp = hash(E.name, 77), step = 7.6; for (const sd of [-1, 1]) { const sw = sd < 0 ? E.sl : E.sr; if (sw < 2.2) continue; for (let s = E.k0 + 6; s < E.k1 - 5; s += step) { at(E, s, o); const q = sd * (E.w / 2 + .85), x = o.x - o.dz * q, z = o.z + o.dx * q; const g = Math.max(nv(x, z), nv(x - o.dz * sd * 6, z + o.dx * sd * 6)); if (hash(E.id * 3 + sd, Math.round(s)) > clamp((g - .02) * 2.9, .22, .94)) continue; if (road(x, z) === 2 && road(x - o.dz * sd, z + o.dx * sd) === 2) continue; if (hit(x, z, 1.7)) continue; add(x, z, sp > .95 ? 3 : 0, .62 + hash(x, z) * .3); } } }
+    for (const E of net.edges) { if (E.c < 2 || E.c > 5 || E.link || E.br || E.len < 22) continue; const sp = hash(E.name, 77), step = 7.6; for (const sd of [-1, 1]) { const sw = sd < 0 ? E.sl : E.sr; if (sw < 2.2) continue; for (let s = E.k0 + 6; s < E.k1 - 5; s += step) { at(E, s, o); const q = sd * (E.w / 2 + .85), x = o.x - o.dz * q, z = o.z + o.dx * q; const g = Math.max(nv(x, z), nv(x - o.dz * sd * 6, z + o.dx * sd * 6)); if (hash(E.id * 3 + sd, Math.round(s)) > clamp((g - .02) * 2.9, .22, .94)) continue; if (road(x, z) === 2 && road(x - o.dz * sd, z + o.dx * sd) === 2) continue; if (hit(x, z, 1.7)) continue; add(x, z, !isNY && sp > .95 ? 3 : 0, .62 + hash(x, z) * .3); } } }
     // Marin yamaçlarında çalı
-    for (let z = Z0 + 40; z < -600; z += 7) for (let x = X0 + 40; x < 900; x += 7) { if (hash(x, z) > .3) continue; const px = x + hash(z, x) * 7, pz = z + hash(x, z + 2) * 7; if (road(px, pz) || road(px + 4, pz) || road(px, pz + 4) || road(px - 4, pz) || terrain(px, pz) < 5) continue; add(px, pz, 4, .9 + hash(px, pz) * 1.5); }
+    if (!isNY) for (let z = Z0 + 40; z < -600; z += 7) for (let x = X0 + 40; x < 900; x += 7) { if (hash(x, z) > .3) continue; const px = x + hash(z, x) * 7, pz = z + hash(x, z + 2) * 7; if (road(px, pz) || road(px + 4, pz) || road(px, pz + 4) || road(px - 4, pz) || terrain(px, pz) < 5) continue; add(px, pz, 4, .9 + hash(px, pz) * 1.5); }
     this.n = L.length / 6; this.cell = new Map(); for (let i = 0; i < this.n; i++) { const k = Math.floor(L[i * 6] / T) * 4096 + Math.floor(L[i * 6 + 2] / T); if (!this.cell.has(k)) this.cell.set(k, []); this.cell.get(k).push(i); }
   }
   impostors(R, tex) {

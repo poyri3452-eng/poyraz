@@ -1,7 +1,8 @@
 // Ortak durum: varlık yükleme, yükseklik haritası, zemin sorguları, materyal kaydı
 import * as THREE from 'three';
+import { M } from './sehir.js';
 export { THREE };
-export const X0 = -3000, Z0 = -3200, S = 5, NX = 2201, NZ = 1801;
+export const X0 = M.X0, Z0 = M.Z0, S = 5, NX = 2201, NZ = 1801;
 export const G = { time: 0, dt: 0, night: 0, wind: 0 };          // çerçeve durumu
 export const U = {                                               // paylaşılan uniform'lar
   uTime: { value: 0 }, uNight: { value: 0 }, uCam: { value: new THREE.Vector3() }, uWet: { value: 0 },
@@ -40,18 +41,37 @@ export function terrain(x, z) {                                  // mesh üçgen
   const a = H[k], b = H[k + 1], c = H[k + NX], d = H[k + NX + 1];
   return fx + fz < 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
 }
-export const BR = { z0: -1400, dz: 5, cx: [], hy: [], T1: 640, T2: -640, HALF: 13.7, ROAD: 9.45 };
+export const BR = { cx: [], hy: [], ...M.br };
 const tab = (t, z) => { const f = clamp((z - BR.z0) / BR.dz, 0, t.length - 1.001), i = f | 0; return t[i] + (t[i + 1] - t[i]) * (f - i); };
 export const bx = z => tab(BR.cx, z), by = z => tab(BR.hy, z);
 export const bang = z => Math.atan2(bx(z + 4) - bx(z - 4), 8);       // eksen açısı
 export const blat = (x, z) => (x - bx(z)) * Math.cos(bang(z));       // eksene dik uzaklık
 export function onDeck(x, z, y) {
-  if (z < -1396 || z > 1346) return false;
+  if (z < BR.a || z > BR.b) return false;
   return Math.abs(blat(x, z)) < BR.HALF && y > by(z) - 5;
 }
+// tabliyelerin hemen altına denk gelen arazi biraz indirilir: yol toprağa gömülmez
+export function tuck(edges) { for (const E of edges) if (E.dk) for (let i = 1; i < E.p.length; i++) { const [ax, az] = E.p[i - 1], [cx, cz] = E.p[i], L = Math.hypot(cx - ax, cz - az) || .01, r = E.w / 2 + 3.6; for (let gz = Math.ceil((Math.min(az, cz) - r - Z0) / S); gz <= (Math.max(az, cz) + r - Z0) / S; gz++) for (let gx = Math.ceil((Math.min(ax, cx) - r - X0) / S); gx <= (Math.max(ax, cx) + r - X0) / S; gx++) { const x = X0 + gx * S, z = Z0 + gz * S, t = clamp(((x - ax) * (cx - ax) + (z - az) * (cz - az)) / L / L, 0, 1); if (Math.hypot(x - ax - (cx - ax) * t, z - az - (cz - az) * t) > r) continue; const h = E.h[i - 1] + (E.h[i] - E.h[i - 1]) * t - .22, k = gz * NX + gx; if (H[k] > h && H[k] < h + 5) H[k] = h; } } }
+// ---- üstyollar: eğimli tabliye parçaları (viyadük, rampa, asma köprü)
+export const DK = new Map(); const DC = 24;
+export function addDeck(e) {                                     // e = { ax, az, ah, bx, bz, bh, hw }
+  const dx = e.bx - e.ax, dz = e.bz - e.az, L = Math.hypot(dx, dz) || .01; e.L = L; e.ux = dx / L; e.uz = dz / L; const r = e.hw + 1.5;
+  for (let i = Math.floor((Math.min(e.ax, e.bx) - r) / DC); i <= Math.floor((Math.max(e.ax, e.bx) + r) / DC); i++) for (let j = Math.floor((Math.min(e.az, e.bz) - r) / DC); j <= Math.floor((Math.max(e.az, e.bz) + r) / DC); j++) { const k = i * 4096 + j; let a = DK.get(k); if (!a) DK.set(k, a = []); a.push(e); }
+}
+export function deckAt(x, z, y) {                                // y'nin altındaki en yüksek tabliye kotu
+  const A = DK.get(Math.floor(x / DC) * 4096 + Math.floor(z / DC)); if (!A) return -1e9; let b = -1e9;
+  for (const e of A) { const s = (x - e.ax) * e.ux + (z - e.az) * e.uz; if (s < -.6 || s > e.L + .6) continue; if (Math.abs((x - e.ax) * e.uz - (z - e.az) * e.ux) > e.hw) continue; const h = e.ah + (e.bh - e.ah) * clamp(s / e.L, 0, 1); if (h < y + 1 && h > b) b = h; }
+  return b;
+}
+// korkuluk payı: noktanın, o kottaki sürülebilir alanın kenarına uzaklığı ve içeri yönü
+export function deckEdge(x, z, y, out) {
+  let b = -1e9; if (z > BR.a && z < BR.b && Math.abs(by(z) - y) < 2) { const l = blat(x, z), a = bang(z), m = Math.min(BR.ROAD + .12 - Math.abs(l), BR.MID ? Math.abs(l) - BR.MID : 99), sg = (BR.MID && Math.abs(l) - BR.MID < BR.ROAD - Math.abs(l) ? 1 : -1) * (Math.sign(l) || 1); b = m; out.nx = Math.cos(a) * sg; out.nz = -Math.sin(a) * sg; }
+  for (const e of DK.get(Math.floor(x / DC) * 4096 + Math.floor(z / DC)) || []) { const s = (x - e.ax) * e.ux + (z - e.az) * e.uz, t = clamp(s, 0, e.L); if (Math.abs(e.ah + (e.bh - e.ah) * t / e.L - y) > 2) continue; const px = x - e.ax - e.ux * t, pz = z - e.az - e.uz * t, d = Math.hypot(px, pz), m = e.hw - .35 - d; if (m > b) { b = m; out.nx = d > .01 ? -px / d : 0; out.nz = d > .01 ? -pz / d : 0; } }
+  return b;
+}
 export function ground(x, z, y = 1e9) {
-  if (onDeck(x, z, y)) { return by(z) + (Math.abs(blat(x, z)) > BR.ROAD ? .22 : 0); }
-  return terrain(x, z);
+  const t = onDeck(x, z, y) ? by(z) + (Math.abs(blat(x, z)) > BR.ROAD ? .22 : 0) : terrain(x, z);
+  return y < 1e8 && DK.size ? Math.max(t, deckAt(x, z, y)) : t;
 }
 export function gnormal(x, z, y, out) {
   const e = 1.2, a = ground(x - e, z, y), b = ground(x + e, z, y), c = ground(x, z - e, y), d = ground(x, z + e, y);
