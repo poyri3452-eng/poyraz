@@ -6,7 +6,7 @@ export const TODS = {
   day: { ad: 'Öğlen', sky: 'day', us: .5951, az: 205, el: 48, sun: [1, .95, .87], si: 7.4, sm: 1.9, tint: [1, .99, .95], env: 1.15, fog: 3e-5, fh: 500, lay: 0, exp: 1.02, night: 0, w: 0 },
   set: { ad: 'Gün batımı', sky: 'set', us: .6119, az: 278, el: 5.5, sun: [1, .46, .19], si: 3.4, sm: 1.0, tint: [1.12, .97, .92], env: .85, fog: 5.5e-5, fh: 380, lay: 0, exp: 1.12, night: .28, w: 0 },
   fog: { ad: 'Karl (sis)', sky: 'gold', us: .6003, az: 100, el: 17, sun: [1, .8, .58], si: 3.9, sm: .95, tint: [1.0, 1, 1.02], env: .85, fog: 5e-5, fh: 400, lay: .0105, exp: 1, night: .06, w: .4 },
-  night: { ad: 'Gece', sky: 'night', us: .5579, az: 150, el: 42, sun: [.55, .68, 1], si: .32, sm: .085, tint: [.42, .62, 1.15], env: .8, fog: 4.5e-5, fh: 380, lay: 0, exp: 1.25, night: 1, w: .15 },
+  night: { ad: 'Gece', sky: 'night', us: .5579, az: 150, el: 42, sun: [.55, .68, 1], si: .55, sm: .11, tint: [.55, .68, 1.0], env: 1.5, fog: 4.5e-5, fh: 380, lay: 0, exp: 1.75, night: 1, w: .15 },
 };
 export const sunDir = new THREE.Vector3(0, 1, 0);
 export const SKY = {
@@ -26,12 +26,13 @@ export class Env {
         if(uDisc>.5)c+=uSunC*uSi*(smoothstep(.99994,.99997,s)*60.+pow(max(s,0.),1800.)*1.2+pow(max(s,0.),180.)*.12);else{c=min(c,vec3(9.));if(d.y<-.02){vec3 g=skyLod(normalize(vec3(d.x,.05,d.z)),6.)*vec3(.34,.36,.36);c=mix(c,g,smoothstep(-.02,-.12,d.y));}}
         gl_FragColor=vec4(c,1.);}` });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), this.mat); this.dome.frustumCulled = false; this.dome.renderOrder = 5; scene.add(this.dome);
-    this.es = new THREE.Scene(); this.em = this.mat.clone(); this.em.uniforms = { ...SKY, uDisc: { value: 0 } }; this.es.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), this.em));
+    this.es = new THREE.Scene(); this.em = this.mat.clone(); this.em.uniforms = { ...SKY, uTint: { value: new THREE.Vector3() }, uDisc: { value: 0 } }; this.es.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), this.em));
   }
   async load(k, img) { const t = new THREE.Texture(img); t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; this.tex[k] = t; }
   apply(k) {
     const t = TODS[k]; this.cur = k; this.t = t; const az = t.az * D, el = t.el * D; sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
     SKY.uSky.value = this.tex[t.sky]; SKY.uUs.value = t.us; SKY.uAz.value = az; SKY.uSm.value = t.sm; SKY.uTint.value.set(...t.tint); SKY.uSunC.value.set(...t.sun); SKY.uSi.value = t.night > .9 ? .8 : t.si; U.uNight.value = t.night;
+    { const k = [1.10, 1.0, .80], T = this.em.uniforms.uTint.value; T.set(t.tint[0] * k[0], t.tint[1] * k[1], t.tint[2] * k[2]); }                       // gölgeler morarmasın: yerden seken sıcak ışık
     const old = this.rt; this.rt = this.pm.fromScene(this.es, 0, .1, 100); this.scene.environment = this.rt.texture; this.scene.environmentIntensity = t.env; if (old) old.dispose();
   }
 }
