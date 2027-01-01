@@ -16,7 +16,7 @@ let done = 0, total = 0; let onProg = () => { };
 export const setProgress = f => onProg = f;
 const track = p => { total++; return p.then(r => { done++; onProg(done / total); return r; }); };
 const ok = r => { if (!r.ok) throw new Error(r.url.split('/').pop() + ' yüklenemedi (' + r.status + ')'); return r; };
-export const loadBin = u => track(fetch(u).then(ok).then(r => r.arrayBuffer()));
+export const loadBin = u => track(fetch(u).then(ok).then(r => r.json()).then(t => { const s = atob(t), d = new Uint8Array(s.length); for (let i = 0; i < d.length; i++) d[i] = s.charCodeAt(i); return d.buffer; }));   // base64 JSON
 export const loadJSON = u => track(fetch(u).then(ok).then(r => r.json()));
 export const loadImg = u => track(new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(u + ' yüklenemedi')); i.src = u; }));
 export function pixels(img, w = img.width, h = img.height) {
