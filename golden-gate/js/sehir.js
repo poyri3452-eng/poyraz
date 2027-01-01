@@ -18,7 +18,7 @@ const SF = {
 };
 // New York: dünya, Brooklyn Köprüsü'nün ekseni z'ye gelecek şekilde 43,4° döndürülmüştür (+x ≈ şehrin yukarısı)
 const NY = {
-  id: 'ny', ad: 'New York', X0: -2900, Z0: -6200, data: 'data/ny/', tex: 'tex/ny/', key: 'altin-kapi-ny', rot: 43.4, bina: '62.059', kopru: 'Brooklyn Köprüsü',
+  id: 'ny', ad: 'New York', X0: -2900, Z0: -6200, data: 'data/ny/', tex: 'tex/ny/', key: 'altin-kapi-ny', rot: 43.4, bina: '62.030', kopru: 'Brooklyn Köprüsü',
   br: { z0: -860, dz: 5, T1: 243.1, T2: -243.1, HALF: 13.2, ROAD: 12.5, MID: 3.3, a: -819, b: 880, lanes: [-10.6, -7.9, -5.2, 5.2, 7.9, 10.6] },
   start: [4560, -3450, 4900, -3560], hos: 'New York’a hoş geldin', fog: 'Hudson sisi', fare: s => s.z < -600, album: 'Tüm New York albümü tamam',
   places: [['Brooklyn Köprüsü girişi', -1, -933], ['DUMBO', 240, 655], ['Wall Street', -785, -865], ['Battery Park', -1308, -840], ['One World Trade Center', -484, -1466], ['Washington Meydanı Kemeri', 1903, -2037], ['Flatiron Binası', 3112, -2407], ['Empire State Binası', 3914, -2764], ['Times Meydanı', 4659, -3527], ['Grand Central', 4764, -2618], ['Chrysler Binası', 4784, -2430], ['Rockefeller Center', 5129, -3189], ['Central Park güney kapısı', 5921, -3326], ['Columbus Meydanı', 5650, -4133], ['Hudson Yards', 3334, -4153], ['Birleşmiş Milletler', 5068, -1810], ['Domino Park', 2413, 998]],
