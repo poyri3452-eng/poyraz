@@ -2,7 +2,7 @@
 import { THREE, lit, U, NOISE, PR, PROBE } from './core.js';
 import { sunDir } from './env.js';
 // San Francisco boya paleti (sRGB): çoğu beyaz, krem ve gri; arada canlı Viktoryen renkler
-const HEX = ['d9b9a8', 'dcd3bf', 'a9c3c8', 'c9c7c0', 'e6dcc0', 'b9c0c2', 'ddd0b4', '8d99a1', 'b7c9ae', 'c7b795', 'a9b3a0', 'd9b98f', '6f7f8c', 'd8c9c0', '9a8f80', 'e3d6a4', 'e6d093', 'b5a48c', '55636b', 'cfd6d6', 'e8dfce', 'a8735c', '7d8f7c', 'd2cdc2'];
+const HEX = ['e8ded0','efe9dc','8fb3c4','d6d3cb','f0e2b6','a7bfc9','e9d9b4','6f8ba0','c6cfba','d9c08a','a3b5a8','e6b98a','4f6f86','e5cfc8','b08f6e','ecd58c','e6cb8c','c98f6b','5d7385','dfe6e6','f3ecdd','b5563f','8b9b86','d8cdb8'];
 const lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
 export const PALN = HEX.length, PAL = HEX.map(h => [0, 2, 4].map(i => lin(parseInt(h.slice(i, i + 2), 16)) * .86));
 export function facadeMaterial(A) {
@@ -20,7 +20,7 @@ vec2 bev(vec2 p,vec2 a,vec2 b,float w){vec2 l=1.-smoothstep(vec2(0.),vec2(w),abs
 float ty=floor(vT.x+.5),s1=floor(vT.y+.5),s2=floor(vT.z+.5),fr=vT.w;float dist=length(vWp-cameraPosition);gRo=.86;gMe=0.;gEm=vec3(0.);gSh=1.;gGl=0.;gAo=1.;
 vec3 Nw=normalize(vWn);gN=Nw;vec3 Tn=abs(Nw.y)>.9?vec3(1.,0.,0.):normalize(vec3(-Nw.z,0.,Nw.x));if((dot(dFdx(vWp),Tn)*dFdx(vA.x)+dot(dFdy(vWp),Tn)*dFdy(vA.x))<0.)Tn=-Tn;
 float tf=smoothstep(110.,25.,dist);
-vec3 wall=pal(s1+s2*3.);vec3 trim=fract(s2*.31)>.22?vec3(.70,.685,.64):wall*.36;if(dot(wall,vec3(.33))>.5&&fract(s2*.31)<.5)trim=vec3(.045,.05,.055)+step(.36,fract(s2*.31))*vec3(.16,.13,.09);vec3 col;
+vec3 wall=pal(s1+s2*3.);float lum=dot(wall,vec3(.33));vec3 trim=fract(s2*.31)>.12?vec3(.76,.745,.70):wall*.4;if(lum>.5&&fract(s2*.31)<.42)trim=vec3(.05,.065,.085)+step(.28,fract(s2*.31))*vec3(.20,.15,.09);vec3 col;
 float dirt=fbm(vWp.xz*.35+vWp.y*vec2(.22,.31));
 if(ty>7.5&&ty<8.5){ // çatı: bitüm, yama, derz
  vec3 rc=fract(s1*.071)>.6?vec3(.36,.355,.34):fract(s1*.071)>.3?vec3(.10,.10,.10):vec3(.21,.195,.18);vec3 t=texture(fA,vec3(vWp.xz*.16,4.)).rgb*2.;float sm=smoothstep(.96,1.,fract(vWp.x*.5+.1*vn(vWp.xz)));
@@ -70,6 +70,9 @@ if(ty<7.5||ty>9.5&&ty<10.5||ty>14.5&&ty<15.5){
  else if(ty>4.5&&ty<5.5){float b=step(.5,fract(s1*.137));vec2 q=sc*(b>.5?.42:.55);vec3 t=texture(fA,vec3(q,2.+b)).rgb;tn=texture(fN,vec3(q,2.+b)).rgb;vec3 far_=texture(fA,vec3(q,2.+b),4.).rgb;col=mix(t,far_,1.-tf)*mix(vec3(1.),vec3(1.05,.72,.60),fract(s2*.43))*.95;if(fract(s2*.093)<.22)col=wall*dot(t,vec3(1.5));}
  else{vec3 t=texture(fA,vec3(sc*.3,4.)).rgb*2.;tn=texture(fN,vec3(sc*.3,4.)).rgb;col=mix(vec3(.50,.47,.42),wall*.8,.4)*(fract(s1*.17)>.6?.5:1.)*mix(vec3(1.),t,.5);if(ty>3.5&&ty<4.5){float fin=1.-bx(mod(u,bw),.05,bw-.05,fw.x);vec3 sp=fract(s1*.23)>.6?vec3(.07,.11,.12):fract(s1*.23)>.3?vec3(.05,.075,.11):vec3(.09,.095,.10);col=mix(sp,vec3(.34,.35,.36),fin);gGl=(1.-fin)*.85;gMe=.7;gRo=mix(.08,.35,fin);vec2 w2=(vec2(rnd,rnd2)-.5)*.016;gN=normalize(Nw+(1.-fin)*(Tn*w2.x+vec3(0.,w2.y,0.)));}}
  if(ty<3.5||ty>4.5)gN=normalize(gN+(Tn*(tn.x*2.-1.)+vec3(0.,tn.y*2.-1.,0.))*.9*tf);if(ty>.5&&(ty<3.5||ty>4.5))gRo=mix(.88,tn.z,.4*tf);
+ // zemin kat kaplaması + cumba göğüs panelleri
+ if(ty<1.5){float zk=fract(s1*.23+s2*.11);if(bay<.5&&fr>.5&&v<fh-.02&&zk>.35){vec3 zc;if(zk>.72){vec2 q=vec2(u,v)*.55;zc=texture(fA,vec3(q,2.)).rgb*mix(vec3(1.),trim*1.4,.25);}else{vec2 rb=vec2(u/.62+.5*mod(floor(v/.31),2.),v/.31);vec2 re=min(fract(rb),1.-fract(rb))*vec2(.62,.31);float jt=1.-smoothstep(.008,.022,min(re.x,re.y));zc=mix(wall*.62,trim*.62,step(.55,zk))*(.9+.16*h21(floor(rb)))*(1.-.5*jt*tf);}col=mix(zc,col,.0);}
+  if(bay>.5&&L>.5){vec2 a0=vec2(.12,.13),b0=vec2(L-.12,.66);float pn=bx(u,a0.x,b0.x,fw.x)*bx(m.y,a0.y,b0.y,fw.y);vec2 pb=bev(vec2(u,m.y),a0,b0,.05);col=mix(col,trim*.94,pn*step(.3,fract(s2*.57)));gN=normalize(gN+(Tn*pb.x+vec3(0.,pb.y,0.))*.9*tf);float fl=1.-smoothstep(.0,.02,abs(length(vec2(fract((u-a0.x)/(b0.x-a0.x)*max(1.,floor(L/.8+.5)))-.5,(m.y-.395)*1.4))-.17));col*=1.-.38*fl*pn*tf*step(.5,fract(s1*.41));float ed=1.-bx(u,.09,L-.09,fw.x);col=mix(col,trim,ed*.9);}}
  // kat hizası silmesi
  float belt=0.;if(ty<2.5&&bay<.5){float by=m.y;belt=bx(by,-.01,.16,fw.y)*step(.5,id.y)*step(v,Ht-1.);if(ty>.5)belt*=step(.4,fract(s1*.29));col=mix(col,trim*.95,belt*fr);gN=normalize(gN+vec3(0.,1.,0.)*(smoothstep(.10,.16,by)-smoothstep(.05,0.,by))*belt*.8*tf*fr);}
  // kir: denizlik altı akıntısı, zemin sıçraması, saçak altı

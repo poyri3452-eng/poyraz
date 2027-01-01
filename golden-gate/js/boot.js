@@ -30,6 +30,8 @@ export async function boot(canvas, q, say = () => { }) {
   W.setTOD = k => { env.apply(k); const t = TODS[k]; csm.lightDirection.copy(sunDir).negate(); csm.lights.forEach(l => { l.color.setRGB(...t.sun); l.intensity = t.si; }); setLampNight(Math.max(t.night, 0)); W.tod = k; };
   W.resize = (w, h, dpr) => { R.setPixelRatio(1); R.setSize(w * dpr | 0, h * dpr | 0, false); camera.aspect = w / h; camera.updateProjectionMatrix(); csm.updateFrustums(); post.size(w * dpr | 0, h * dpr | 0); };
   W.world = (x, z, b = 1) => { land.update(x, z, b); streets.update(x, z, b); water.update(camera.position.x, camera.position.z); town.update(x, z, q > 1 ? 420 : q > 0 ? 300 : 170); trees.update(x, z); };
-  W.draw = o => { camera.updateMatrixWorld(); csm.update(); R.info.reset(); post.render(scene, camera, { t: TODS[W.tod], mb: 0, car: new THREE.Vector3(0, -999, 0), ...o }); };
+  // uzak gölge katmanları her kare yeniden çizilmez (gölge yükü yarıdan aza iner)
+  const fr = { n: 0, p: [], d: new THREE.Vector3() }; W.shadows = () => { fr.n++; camera.getWorldDirection(fr.d); csm.lights.forEach((l, i) => { const s = l.shadow, L = fr.p[i] ??= { x: 1e9, z: 0, d: new THREE.Vector3(), t: '' }; s.autoUpdate = false; const due = i === 0 || fr.n % (i * 2) === i - 1 || Math.hypot(camera.position.x - L.x, camera.position.z - L.z) > 4 * i * i || L.d.dot(fr.d) < .9992 || L.t !== W.tod; if (due) { s.needsUpdate = true; L.x = camera.position.x; L.z = camera.position.z; L.d.copy(fr.d); L.t = W.tod; } }); };
+  W.draw = o => { camera.updateMatrixWorld(); csm.update(); W.shadows(); R.info.reset(); post.render(scene, camera, { t: TODS[W.tod], mb: 0, car: new THREE.Vector3(0, -999, 0), ...o }); };
   return W;
 }

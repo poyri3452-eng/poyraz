@@ -189,12 +189,12 @@ vec3 cd=dD/vec3(.42,.30,.19)*mix(vec3(.20,.145,.075),satL*1.1,.6);
 float isG=smoothstep(.3,.7,gre+(nz-.5)*.5);vec3 nat=mix(cd,cg,isG);float natL=mix(3.,2.,isG);
 float ro=smoothstep(.2,.36,slope+(nz-.5)*.12);nat=mix(nat,rk/vec3(.23,.145,.08)*mix(vec3(.13,.095,.065),satL,.35),ro);
 float sn=max(gc.b,(1.-smoothstep(1.2,3.,vW.y))*(1.-urb));nat=mix(nat,D(5.,p1)*1.25*vec3(1.25,1.1,.95),smoothstep(.3,.7,sn));
-vec3 cw=mix(D(1.,vW.xz*.42),D(6.,vW.xz*.12),.45+.5*far)*vec3(1.02,1.03,1.05);vec3 cu=mix(D(6.,vW.xz*.17)*1.05,cg*.9,smoothstep(.62,.7,nz)*.8);
-vec3 cr=mix(D(0.,vW.xz*.33),D(0.,vW.xz*.061),.4+.3*far);vec3 ck=texture(dA,vec3(vW.xz*.12,8.)).rgb;cr=cr*1.55+.012;cr=mix(cr,ck*1.05,smoothstep(.42,.62,fbm(vW.xz*.016+3.))*(1.-.6*far));cr*=.86+.5*(fbm(vW.xz*.11)-.35);
+vec3 cw=mix(D(1.,vW.xz*.42),D(6.,vW.xz*.12),.45+.5*far)*vec3(.86,.86,.85);vec3 cu=mix(D(6.,vW.xz*.17)*1.05,cg*.9,smoothstep(.62,.7,nz)*.8);
+vec3 cr=mix(D(0.,vW.xz*.33),D(0.,vW.xz*.061),.4+.3*far);vec3 ck=texture(dA,vec3(vW.xz*.12,8.)).rgb;cr=cr*.86+.008;cr=mix(cr,ck*.62,smoothstep(.42,.62,fbm(vW.xz*.016+3.))*(1.-.6*far));cr*=.86+.5*(fbm(vW.xz*.11)-.35);
 vec2 pg=floor(vW.xz/vec2(7.,4.));vec2 pf=fract(vW.xz/vec2(7.,4.));float pa=step(.93,h21(pg))*step(.12,pf.x)*step(pf.x,.8)*step(.2,pf.y)*step(pf.y,.75);cr=mix(cr,cr*.84,pa*(1.-far));cr*=1.-.35*smoothstep(.62,.8,fbm(vW.xz*.5+40.));
 vec2 mg=vW.xz/23.;vec2 mo=(fract(mg)-.5-.35*(vec2(h21(floor(mg)),h21(floor(mg)+9.))-.5))*23.;float mh=length(mo);cr=mix(cr,vec3(.05,.045,.04)*(.7+.6*step(.5,fract(mo.x*9.))*step(.5,fract(mo.y*9.))),smoothstep(.37,.35,mh)*step(.45,h21(floor(mg)+3.))*(1.-far));
 if(vW.x>5205.&&vW.x<5325.&&vW.z>1935.&&vW.z<2000.){vec2 bq=vec2(vW.x/.22,vW.z/.075);bq.x+=.5*mod(floor(bq.y),2.);float mo=max(smoothstep(.93,1.,fract(bq.x)),smoothstep(.84,1.,fract(bq.y)))*smoothstep(40.,12.,dist);cr=mix(vec3(.27,.085,.05)*(.75+.5*h21(floor(bq))),vec3(.25,.22,.19),mo*.7);cr=mix(cr,vec3(.27,.09,.055),smoothstep(15.,50.,dist));urb*=.15;isG=.9;nat=cg*.8;}
-vec3 col=mix(nat,cu,urb);col=mix(col,cw,walk);col=mix(col,cr,road);col=mix(col,vec3(.42,.41,.38),edge*.3*(1.-mark));
+nat*=.70;cu*=.82;vec3 col=mix(nat,cu,urb);col=mix(col,cw,walk);col=mix(col,cr,road);col=mix(col,vec3(.42,.41,.38),edge*.3*(1.-mark));
 float wear=.62+.38*smoothstep(.25,.6,nf*.5+fbm(vW.xz*2.3)*.6);
 col=mix(col,mix(vec3(.62),vec3(.62,.36,.045),yel),mark*wear*road);
 col=mix(col,vec3(.03,.045,.035),smoothstep(-.2,-3.,vW.y));

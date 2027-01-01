@@ -2,8 +2,8 @@
 import { THREE, U, lit, NOISE, X0, Z0, NX, NZ, S, lerp } from './core.js';
 const D = Math.PI / 180;
 export const TODS = {
-  gold: { ad: 'Altın saat', sky: 'gold', us: .6003, az: 262, el: 19, sun: [1, .70, .40], si: 6.2, sm: 1.4, tint: [1.08, 1, .9], env: 1, fog: 4.2e-5, fh: 420, lay: 0, exp: 1, night: 0, w: 0 },
-  day: { ad: 'Öğlen', sky: 'day', us: .5951, az: 205, el: 48, sun: [1, .95, .87], si: 7.4, sm: 1.9, tint: [1, .99, .95], env: 1.15, fog: 3e-5, fh: 500, lay: 0, exp: 1.02, night: 0, w: 0 },
+  gold: { ad: 'Altın saat', sky: 'gold', us: .6003, az: 262, el: 19, sun: [1, .76, .50], si: 8.6, sm: 1.5, tint: [1.05, 1, .95], env: 1.4, fog: 3.4e-5, fh: 420, lay: 0, exp: 1.22, night: 0, w: 0 },
+  day: { ad: 'Öğlen', sky: 'day', us: .5951, az: 205, el: 44, sun: [1, .94, .84], si: 8.2, sm: 1.9, tint: [1, .99, .96], env: 1.3, fog: 3e-5, fh: 500, lay: 0, exp: 1.02, night: 0, w: 0 },
   set: { ad: 'Gün batımı', sky: 'set', us: .6119, az: 278, el: 5.5, sun: [1, .46, .19], si: 3.4, sm: 1.0, tint: [1.12, .97, .92], env: .85, fog: 5.5e-5, fh: 380, lay: 0, exp: 1.12, night: .28, w: 0 },
   fog: { ad: 'Karl (sis)', sky: 'gold', us: .6003, az: 100, el: 17, sun: [1, .8, .58], si: 3.9, sm: .95, tint: [1.0, 1, 1.02], env: .85, fog: 5e-5, fh: 400, lay: .0105, exp: 1, night: .06, w: .4 },
   night: { ad: 'Gece', sky: 'night', us: .5579, az: 150, el: 42, sun: [.55, .68, 1], si: .55, sm: .11, tint: [.55, .68, 1.0], env: 1.5, fog: 4.5e-5, fh: 380, lay: 0, exp: 1.75, night: 1, w: .15 },

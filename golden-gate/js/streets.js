@@ -24,7 +24,7 @@ export class Streets {
         .replace('#include <color_fragment>', `float ds=length(vW-cameraPosition);gNq=vec3(0.);
         if(vM.x>.5){if(vW.x>5205.&&vW.x<5325.&&vW.z>1935.&&vW.z<2000.)discard;float w=fbm(vW.xz*5.)*.55+fbm(vW.xz*.7)*.6;float al=smoothstep(.22,.46,w)*.72+.28;al*=1.-smoothstep(.90,1.,abs(vU2.x*2.-1.))*.35;if(al<.2+.12*h21(floor(vW.xz*160.))*step(ds,9.))discard;diffuseColor.rgb=vColor*mix(.62,1.,al)*(.86+.2*vn(vW.xz*9.));gRr=.62;}
         else{ // kaldırım: 3 ft karolaj, leke, sakız, bordür
-          vec3 c=texture(dA,vec3(vW.xz*.23,6.)).rgb;float lm=dot(c,vec3(.33))/.14;vec3 base=vec3(.335,.325,.30)*mix(1.,lm,.55);base*=.78+.4*fbm(vW.xz*.35);base*=1.-.22*smoothstep(.55,.72,fbm(vW.xz*1.9+9.));
+          vec3 c=texture(dA,vec3(vW.xz*.23,6.)).rgb;float lm=dot(c,vec3(.33))/.14;vec3 base=vec3(.27,.262,.245)*mix(1.,lm,.55);base*=.78+.4*fbm(vW.xz*.35);base*=1.-.22*smoothstep(.55,.72,fbm(vW.xz*1.9+9.));
           vec2 g=abs(fract(vU2/vec2(.915))-.5)*.915;float fw=fwidth(vU2.x)+fwidth(vU2.y);float jn=max(smoothstep(.447-fw,.452,g.x),smoothstep(.447-fw,.452,g.y))*smoothstep(38.,10.,ds)*step(vM.y,.5);float sl=h21(floor(vU2/.915));base*=(1.-jn*.42)*(.94+.12*sl);
           base*=1.-.5*smoothstep(.80,.83,vn(vW.xz*7.))*step(ds,30.)*.6;
           if(vM.y>.5){base=vec3(.40,.39,.36)*(.68+.5*fbm(vW.xz*vec2(1.3)));base*=1.-.35*smoothstep(.03,.0,vU2.y);}
