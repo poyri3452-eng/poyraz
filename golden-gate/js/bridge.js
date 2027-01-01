@@ -1,15 +1,22 @@
 // Golden Gate Köprüsü — gerçek ölçüler: 1280 m açıklık, 227 m kule, 15.24 m halat aralığı
 import { THREE, Geo, BR, bx, by, bang, terrain, lit, U, NOISE, clamp } from './core.js';
-const O = [.50, .058, .026];                                     // International Orange #C0362C (doğrusal)
+const O = [.47, .070, .034];                                     // International Orange #C0362C (doğrusal)
 const HC = 13.7;                                                  // kablo ekseni
 export function buildBridge(A) {
   const grp = new THREE.Group(), steel = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .0 }), 'steel', s => {
-    s.uniforms.uNight = U.uNight; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;uniform float uNight;' + NOISE)
+    s.uniforms.uNight = U.uNight; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;varying vec3 vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{mat4 mm=modelMatrix;\n#ifdef USE_INSTANCING\nmm=mm*instanceMatrix;\n#endif\nvWp=(mm*vec4(position,1.)).xyz;vWn=mat3(mm)*normal;}');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;varying vec3 vWn;uniform float uNight;float sR;vec3 sN;' + NOISE)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      float gr=fbm(vec2(vWp.x+vWp.z,vWp.y*.25)*.9),riv=0.;float ds=length(vWp-cameraPosition);
-      vec2 rv=fract(vec2(vWp.x+vWp.z,vWp.y)/vec2(.38,.38))-.5;riv=smoothstep(.13,.07,length(rv))*smoothstep(40.,12.,ds);
-      diffuseColor.rgb*=.8+.42*gr+riv*.13;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.055,.03),smoothstep(.62,.8,gr)*.3);`)
+      float ds=length(vWp-cameraPosition),org=step(diffuseColor.g*3.,diffuseColor.r);vec3 nw=normalize(vWn),an=abs(nw);vec2 q=an.y>.7?vWp.xz:an.x>an.z?vWp.zy:vWp.xy;
+      // perçinli levhalar, ek yerleri, rötuş boyası, akıntı ve tuz
+      vec2 ps=vec2(2.44,3.05),id=floor(q/ps),pp=fract(q/ps)*ps,ed=min(pp,ps-pp);float e=min(ed.x,ed.y),nr=smoothstep(70.,14.,ds),hp=h21(id+floor(nw.xz*3.)*7.);
+      vec2 rg=vec2(.125);vec2 rc=fract(q/rg)-.5;float rim=step(e,.19)*step(.03,e)*step(min(abs(ed.x-.11),abs(ed.y-.11)),.07);float rl=length(rc)*.125;float riv=smoothstep(.030,.020,rl)*rim*nr*org;
+      float seam=smoothstep(.012+fwidth(q.x)*.6,.004,e)*smoothstep(160.,30.,ds);float st=fbm(vec2(q.x*2.3+hp*9.,q.y*.10)),gr=fbm(q*.55+hp*3.);
+      vec3 c=diffuseColor.rgb;if(org>.5){c*=.86+.20*hp+.22*(gr-.45);c=mix(c,vec3(dot(c,vec3(.4,.4,.2)))*vec3(1.35,.86,.72),.10+.22*smoothstep(.35,.75,st));c=mix(c,vec3(.085,.032,.020),smoothstep(.58,.80,st)*(1.-an.y)*.42);c=mix(c,vec3(.20,.05,.02),smoothstep(.70,.84,fbm(q*1.7+4.))*.45*nr);c=mix(c,c*1.5+vec3(.05,.035,.03),max(nw.y,0.)*.35);c*=1.-.38*seam;c*=1.+.22*riv-.35*rim*nr*smoothstep(.030,.045,rl)*smoothstep(.06,.045,rl);}
+      else{c*=.72+.5*fbm(q*.35)+.15*(vn(q*6.)-.5);c*=1.-.35*smoothstep(.45,.75,st)*(1.-an.y);c=mix(c,vec3(.035,.045,.03),smoothstep(3.2,1.2,vWp.y)*.8*step(vWp.y,8.));float fl=abs(fract(vWp.y/2.4)-.5)*2.4;c*=1.-.25*smoothstep(.03,.0,fl)*(1.-an.y);}
+      diffuseColor.rgb=c;sR=org>.5?clamp(.40+.30*gr-.10*hp+.25*smoothstep(.5,.8,st),.3,.85):.9;
+      {vec2 d=-rc/(.24)*smoothstep(.034,.020,rl)*step(.008,rl)*rim*nr*org*.9;vec2 w=(vec2(vn(q*.9),vn(q*.9+31.))-.5)*.09*org;d+=w;sN=normalize(nw+(an.y>.7?vec3(d.x,0.,d.y):an.x>an.z?vec3(0.,d.y,d.x):vec3(d.x,d.y,0.)));}`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=sR;').replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(sN*(gl_FrontFacing?1.:-1.),0.)).xyz);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*uNight*vec3(1.,.72,.45)*(.10+.5*exp(-abs(vWp.y-82.)*.035)+.35*smoothstep(150.,227.,vWp.y));');
   });
   const P = (z, l, y) => { const a = bang(z); return [bx(z) + Math.cos(a) * l, y, z - Math.sin(a) * l]; };   // eksen koordinatı -> dünya
@@ -51,10 +58,11 @@ export function buildBridge(A) {
   // ---- ana kablolar + halatlar
   { const g = new Geo(), rope = []; for (const sd of [-1, 1]) {
       const pts = []; for (let z = -985; z <= 985; z += 8) pts.push(new THREE.Vector3(...P(z, sd * HC, cab(z)))); g.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, .52, 10), null, O);
-      for (let z = -975.36; z < 980; z += 15.24) { if (Math.abs(Math.abs(z) - 640) < 9) continue; const y1 = cab(z), y0 = by(z) - .4; if (y1 - y0 < 1.2) continue; for (const k of [-.32, .32]) rope.push([...P(z + k, sd * HC, (y0 + y1) / 2), y1 - y0]); const p = P(z, sd * HC, y1); g.box(p[0], p[1], p[2], 1.3, 1.3, 1.1, O); }
+      for (let z = -975.36; z < 980; z += 15.24) { if (Math.abs(Math.abs(z) - 640) < 9) continue; const y1 = cab(z), y0 = by(z) - .4; if (y1 - y0 < 1.2) continue; for (const k of [-.30, .30]) for (const e of [-.13, .13]) rope.push([...P(z + k, sd * HC + e, (y0 + y1) / 2), y1 - y0]); { const a = P(z, sd * HC, y0 + .9); g.box(a[0], a[1], a[2], .5, .22, .95, O); g.box(a[0], a[1] - .9, a[2], .7, .5, 1.3, O); const u = P(z, sd * HC, y1); for (const e of [-.62, .62]) { const h = P(z, sd * HC + e, y1 + .55); g.box(h[0], h[1], h[2], .06, 1.15, .06, O); } } const p = P(z, sd * HC, y1); g.box(p[0], p[1], p[2], 1.3, 1.3, 1.1, O); }
+      for (const e of [-.62, .62]) for (let z = -975; z < 974; z += 15.24) { if (Math.abs(Math.abs(z) - 640) < 15) continue; g.bar(P(z, sd * HC + e, cab(z) + 1.1), P(z + 15.24, sd * HC + e, cab(z + 15.24) + 1.1), .045, .045, O); }
     } add(g);
     const rg = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true), rm = lit(new THREE.MeshStandardMaterial({ color: new THREE.Color(...O), roughness: .55 }), 'rope', s => {
-      s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 ic=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz;float dd=distance(ic.xz,cameraPosition.xz);vec3 transformed=position;transformed.xz*=max(.046,dd*.00042);`);
+      s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 ic=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz;float dd=distance(ic.xz,cameraPosition.xz);vec3 transformed=position;transformed.xz*=max(.034,dd*.0006);`);
     });
     const im = new THREE.InstancedMesh(rg, rm, rope.length), M = new THREE.Matrix4(); rope.forEach((r, i) => im.setMatrixAt(i, M.makeScale(1, r[3], 1).setPosition(r[0], r[1], r[2]))); im.frustumCulled = false; im.castShadow = true; grp.add(im);
   }
@@ -98,7 +106,7 @@ export function buildBridge(A) {
         float yl=smoothstep(.06+fw,.06-fw,abs(abs(vL.x)-.16));
         float jt=smoothstep(.09+fwidth(vL.y),.09,abs(fract(vL.y/15.24)-.5)*15.24)*.55;
         vec3 col=as;float we=.6+.4*vn(vL*3.1);col=mix(col,vec3(.66)*we,clamp(wl,0.,1.)*.92);col=mix(col,vec3(.7,.38,.03)*we,yl);
-        vec3 cw=texture(dA,vec3(vL*.4,6.)).rgb*1.35*(.85+.3*fbm(vL*.5));col=mix(col,cw,wk);col*=1.-jt;
+        vec3 cw=texture(dA,vec3(vL*.4,6.)).rgb*1.35*(.85+.3*fbm(vL*.5));col=mix(col,cw,wk);{float cb=step(abs(abs(vL.x)-9.45),.004);vec3 cc=vec3(.34,.32,.28)*(.7+.5*fbm(vec2(vL.y*1.3,vWp.y*6.)));col=mix(col,cc,cb);}col*=1.-jt;
         diffuseColor.rgb=col;vec3 tn=texture(nA,vec3(vL*.33,wk*6.)).rgb;gRo=mix(tn.b*.5+.36,.85,wk);vec2 q=(tn.rg*2.-1.)*smoothstep(60.,10.,ds)*.6;gNN=normalize(vec3(q.x,1.,-q.y));`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRo;').replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gNN*(gl_FrontFacing?1.:-1.),0.)).xyz);')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*uNight*vec3(1.,.58,.26)*(.25+1.3*pow(.5+.5*cos(vL.y*6.2832/45.72),3.)*smoothstep(0.,9.,abs(vL.x)));');
@@ -110,8 +118,13 @@ export function buildBridge(A) {
     for (const sd of [-1, 1]) for (let z = -1396; z < 1340; z += 10) { const a = P(z, sd * 13.42, by(z) + .3), b = P(z + 10, sd * 13.42, by(z + 10) + .3); p.push(...a, ...b, b[0], b[1] + 1.12, b[2], a[0], a[1] + 1.12, a[2]); u.push(0, 0, 8, 0, 8, 1, 0, 1); for (let q = 0; q < 4; q++) n.push(-sd, 0, 0); id.push(k, k + 1, k + 2, k, k + 2, k + 3); k += 4; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(id);
     grp.add(new THREE.Mesh(g, lit(new THREE.MeshStandardMaterial({ color: new THREE.Color(...O), map: t, alphaTest: .4, side: THREE.DoubleSide, roughness: .6, alphaToCoverage: true }), 'pick'))); }
+  // ---- paslanmaz çelik güvenlik ağı (2024): tabliyenin 6 m altında, 6 m dışarı
+  { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.strokeStyle = '#fff'; x.lineWidth = 5; for (let i = -1; i < 3; i++) { x.beginPath(); x.moveTo(i * 64, 0); x.lineTo(i * 64 + 128, 128); x.moveTo(i * 64 + 128, 0); x.lineTo(i * 64, 128); x.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; const p = [], u = [], n = [], id = [], g = new Geo(), gr = [.33, .34, .34]; let k = 0;
+    for (const sd of [-1, 1]) for (let z = -975.36; z < 970; z += 15.24) { if (Math.abs(Math.abs(z + 7.6) - 640) < 14) continue; const y = by(z) - 6.4, y1 = by(z + 15.24) - 6.4, a = P(z, sd * 13.9, y), b = P(z + 15.24, sd * 13.9, y1), d = P(z + 15.24, sd * 20, y1 + 1.5), e = P(z, sd * 20, y + 1.5); p.push(...a, ...b, ...d, ...e); u.push(0, 0, 30, 0, 30, 12, 0, 12); for (let q = 0; q < 4; q++) n.push(0, 1, 0); id.push(k, k + 1, k + 2, k, k + 2, k + 3); k += 4; g.bar(a, e, .2, .32, gr); g.bar(P(z, sd * 13.9, y - 2), P(z, sd * 17, y + .7), .14, .14, gr); g.bar(e, d, .07, .07, gr); g.bar(a, b, .07, .07, gr); }
+    const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); h.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); h.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); h.setIndex(id); grp.add(new THREE.Mesh(h, lit(new THREE.MeshStandardMaterial({ color: 0x8b9091, map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: .5, metalness: .6, opacity: .8 }), 'net'))); add(g, false); }
   // ---- art deco lambalar
-  { const g = new Geo(), e = [1, 1, 1]; g.box(0, .5, 0, .5, 1, .5, O); g.box(0, 4.4, 0, .22, 7.8, .22, O); g.box(.55, 8.3, 0, 1.4, .16, .16, O); g.box(.15, 7.8, 0, .5, .12, .12, O); g.box(1.35, 8.05, 0, .42, .75, .42, O);
+  { const g = new Geo(), e = [1, 1, 1]; g.box(0, .18, 0, .62, .36, .62, O); g.box(0, .62, 0, .46, .9, .46, O); g.box(0, 1.12, 0, .36, .16, .36, O); for (let i = 0; i < 4; i++) { const w = .25 - i * .025; g.box(0, 2.1 + i * 1.75, 0, w, 1.8, w, O); g.box(0, 2.95 + i * 1.75, 0, w + .05, .07, w + .05, O); g.box(0, 2.1 + i * 1.75, 0, w * .5, 1.7, w + .05, O); } g.box(.6, 8.42, 0, 1.55, .13, .12, O); g.bar([.02, 7.6, 0], [.75, 8.36, 0], .09, .08, O); g.box(1.35, 8.33, 0, .5, .10, .5, O); g.box(1.35, 8.24, 0, .40, .10, .40, O); for (const [a, b] of [[-.19, -.19], [.19, -.19], [-.19, .19], [.19, .19]]) g.box(1.35 + a, 7.95, b, .05, .62, .05, O); g.box(1.35, 7.64, 0, .42, .05, .42, O);
     const L = []; for (let z = -1370; z < 1320; z += 45.72) for (const sd of [-1, 1]) if (Math.abs(Math.abs(z) - 640) > 12) L.push([z, sd]);
     const im = new THREE.InstancedMesh(g.build(), steel, L.length), h = new THREE.InstancedMesh(new THREE.BoxGeometry(.36, .55, .36), lampMat, L.length), M = new THREE.Matrix4();
     L.forEach(([z, sd], i) => { const p = P(z, sd * (BR.ROAD + .55), by(z) + .2), a = bang(z) + (sd > 0 ? Math.PI : 0); M.makeRotationY(a).setPosition(...p); im.setMatrixAt(i, M); const q = P(z, sd * (BR.ROAD - .8), by(z) + 8.1); M.setPosition(...q); h.setMatrixAt(i, M); });

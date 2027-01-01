@@ -16,4 +16,6 @@ Tarayıcıda çalışan açık dünya sürüş oyunu: gerçek yükseklik ve hari
 - Uydu: değiştirilmiş Copernicus Sentinel verisi
 - Doku ve gökyüzü: Poly Haven (CC0)
 - Motor: three.js (MIT)
-- Araçlar, yayalar, sesler ve cepheler bu oyun için üretildi.
+- Araçlar (`cars/`): [CARLA Simulator](https://github.com/carla-simulator/carla), CARLA ekibi ve CVC, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Poligon sayısı azaltıldı, dokular küçültüldü, renkler ve malzemeler değiştirildi.
+- İnsanlar ve hareketler (`people/`): [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT, lisans metni `people/LICENSE.txt`. Poligon sayısı azaltıldı, dokular küçültüldü.
+- Sesler ve cepheler bu oyun için üretildi.

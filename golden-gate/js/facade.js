@@ -1,5 +1,5 @@
 // Cephe malzemesi: taranmış duvar dokuları + analitik gömme pencereler (gerçek paralaks, söve gölgesi, oda içi)
-import { THREE, lit, U, NOISE } from './core.js';
+import { THREE, lit, U, NOISE, PR, PROBE } from './core.js';
 import { sunDir } from './env.js';
 // San Francisco boya paleti (sRGB): çoğu beyaz, krem ve gri; arada canlı Viktoryen renkler
 const HEX = ['e9e4d8', 'dcd3bf', 'f0ede6', 'c9c7c0', 'e6dcc0', 'b9c0c2', 'ddd0b4', '8d99a1', 'ede6da', 'c7b795', 'a9b3a0', 'd9b98f', '6f7f8c', 'd8c9c0', '9a8f80', 'e3d6a4', 'f2f0ea', 'b5a48c', '55636b', 'cfd6d6', 'e8dfce', 'a8735c', '7d8f7c', 'd2cdc2'];
@@ -7,10 +7,10 @@ const lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055
 export const PALN = HEX.length, PAL = HEX.map(h => [0, 2, 4].map(i => lin(parseInt(h.slice(i, i + 2), 16)) * .86));
 export function facadeMaterial(A) {
   return lit(new THREE.MeshStandardMaterial({ roughness: .85, side: THREE.DoubleSide }), 'city', s => {
-    Object.assign(s.uniforms, { uNight: U.uNight, fA: { value: A.fA }, fN: { value: A.fN }, uPal: { value: PAL.flat() }, uSun: { value: sunDir } });
+    Object.assign(s.uniforms, PR, { uNight: U.uNight, fA: { value: A.fA }, fN: { value: A.fN }, uPal: { value: PAL.flat() }, uSun: { value: sunDir } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aA;attribute vec4 aT;varying vec4 vA;varying vec4 vT;varying vec3 vWp;varying vec3 vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA=aA;vT=aT;vWp=position;vWn=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec4 vA;varying vec4 vT;varying vec3 vWp;varying vec3 vWn;uniform float uNight;uniform vec3 uSun;uniform highp sampler2DArray fA,fN;uniform float uPal[${PALN * 3}];${NOISE}
+varying vec4 vA;varying vec4 vT;varying vec3 vWp;varying vec3 vWn;uniform float uNight;uniform vec3 uSun;uniform highp sampler2DArray fA,fN;uniform float uPal[${PALN * 3}];${NOISE}${PROBE}
 float gRo,gMe,gSh,gGl,gAo;vec3 gEm,gN;
 float bx(float x,float a,float b,float w){return smoothstep(a-w,a+w,x)-smoothstep(b-w,b+w,x);}
 vec3 pal(float i){int k=int(mod(i,${PALN}.))*3;return vec3(uPal[k],uPal[k+1],uPal[k+2]);}
@@ -63,8 +63,8 @@ if(ty<7.5||ty>9.5&&ty<10.5||ty>14.5){
    float lt=smoothstep(75.,22.,dist)*smoothstep(.9,.35,lw);col*=1.-.42*lap*lt;gN=normalize(gN+vec3(0.,-.22,0.)*lt*smoothstep(0.,.8,lf)*.6+vec3(0.,.5,0.)*lap*lt*0.);gRo=.62;}
  else if(ty<2.5){vec3 t=texture(fA,vec3(sc*.42,1.)).rgb*2.;tn=texture(fN,vec3(sc*.42,1.)).rgb;col=wall*mix(vec3(1.),t,.8);}
  else if(ty>4.5&&ty<5.5){float b=step(.5,fract(s1*.137));vec2 q=sc*(b>.5?.42:.55);vec3 t=texture(fA,vec3(q,2.+b)).rgb;tn=texture(fN,vec3(q,2.+b)).rgb;vec3 far_=texture(fA,vec3(q,2.+b),4.).rgb;col=mix(t,far_,1.-tf)*mix(vec3(1.),vec3(1.05,.72,.60),fract(s2*.43))*.95;if(fract(s2*.093)<.22)col=wall*dot(t,vec3(1.5));}
- else{vec3 t=texture(fA,vec3(sc*.3,4.)).rgb*2.;tn=texture(fN,vec3(sc*.3,4.)).rgb;col=mix(vec3(.50,.47,.42),wall*.8,.4)*(fract(s1*.17)>.6?.5:1.)*mix(vec3(1.),t,.5);if(ty>3.5&&ty<4.5)col=vec3(.17,.18,.19);}
- gN=normalize(gN+(Tn*(tn.x*2.-1.)+vec3(0.,tn.y*2.-1.,0.))*.9*tf);if(ty>.5)gRo=mix(.88,tn.z,.4*tf);
+ else{vec3 t=texture(fA,vec3(sc*.3,4.)).rgb*2.;tn=texture(fN,vec3(sc*.3,4.)).rgb;col=mix(vec3(.50,.47,.42),wall*.8,.4)*(fract(s1*.17)>.6?.5:1.)*mix(vec3(1.),t,.5);if(ty>3.5&&ty<4.5){float fin=1.-bx(mod(u,bw),.05,bw-.05,fw.x);vec3 sp=fract(s1*.23)>.6?vec3(.07,.11,.12):fract(s1*.23)>.3?vec3(.05,.075,.11):vec3(.09,.095,.10);col=mix(sp,vec3(.34,.35,.36),fin);gGl=(1.-fin)*.85;gMe=.7;gRo=mix(.08,.35,fin);vec2 w2=(vec2(rnd,rnd2)-.5)*.016;gN=normalize(Nw+(1.-fin)*(Tn*w2.x+vec3(0.,w2.y,0.)));}}
+ if(ty<3.5||ty>4.5)gN=normalize(gN+(Tn*(tn.x*2.-1.)+vec3(0.,tn.y*2.-1.,0.))*.9*tf);if(ty>.5&&(ty<3.5||ty>4.5))gRo=mix(.88,tn.z,.4*tf);
  // kat hizası silmesi
  float belt=0.;if(ty<2.5&&bay<.5){float by=m.y;belt=bx(by,-.01,.16,fw.y)*step(.5,id.y)*step(v,Ht-1.);if(ty>.5)belt*=step(.4,fract(s1*.29));col=mix(col,trim*.95,belt*fr);gN=normalize(gN+vec3(0.,1.,0.)*(smoothstep(.10,.16,by)-smoothstep(.05,0.,by))*belt*.8*tf*fr);}
  // kir: denizlik altı akıntısı, zemin sıçraması, saçak altı
@@ -116,11 +116,11 @@ if(ty<7.5||ty>9.5&&ty<10.5||ty>14.5){
       cc*=.55+.45*step(.3,fract(rnd*7.));room=mix(room,cc*mix(fold,.85,lod)*.42,cu);
       vec3 gc=room;if(ty>3.5&&ty<4.5){vec3 tint=fract(s1*.23)>.6?vec3(.20,.31,.34):fract(s1*.23)>.3?vec3(.15,.21,.29):vec3(.28,.29,.29);gc=mix(room*.5,tint*.6,.75);me=.7;}
       float lt=step(1.-(ty>2.5&&ty<4.5?.32:.40),rnd);if(K>3.5)lt=step(.2,rnd);vec3 lc=mix(vec3(1.,.60,.27),vec3(.85,.92,1.),step(.6,rnd2)*(ty>2.5?.9:.2));
-      em+=(1.-fm)*lt*uNight*lc*mix(inn*(1.5*exp(-tt*.12)),cc*fold*.75,cu)*(ty>3.5&&ty<4.5?.8:1.5)*mix(1.,.6,lod);
+      em+=(1.-fm)*lt*uNight*lc*mix(inn*(1.5*exp(-tt*.12)),cc*fold*.75,cu)*(ty>3.5&&ty<4.5?.55:ty>4.5?.5:.85)*(.55+.45*exp(-2.5*length((hp-vec2(rw*.5,rh))/vec2(rw,rh))))*mix(1.,.8,lod);
       gl=1.-fm;oc=mix(fc*(.85+.2*dirt),gc,gl);oro=mix(.5,.045+.03*rnd,gl);me*=gl;
       vec2 wv=(vec2(vn(q*1.3+rnd*40.),vn(q*1.3+rnd2*40.+9.))-.5)*.014+(vec2(rnd,h21(vec2(rnd2,up)))-.5)*.022;on=normalize(on+gl*(1.-lod*.7)*(Tn*wv.x+vec3(0.,wv.y,0.)));
     }}
-   col=mix(col,oc,a);gN=normalize(mix(gN,on,a));gRo=mix(gRo,oro,a);gMe=mix(gMe,me,a);gGl=gl*a;gSh=mix(1.,osh,a);gEm+=em*a;
+   col=mix(col,oc,a);gN=normalize(mix(gN,on,a));gRo=mix(gRo,oro,a);gMe=mix(gMe,me,a);gGl=mix(gGl,gl,a);gSh=mix(1.,osh,a);gEm+=em*a;
   }
   if(K>3.5&&K<4.5){float nn=max(1.,floor(L/4.2+.5)),sid=floor(u/(L/nn));float sg=bx(v,2.98,3.52,fw.y)*bx(P.x,.3,L/nn-.3,fw.x);float hu=h21(vec2(sid,s1));vec3 sc2=hu>.6?vec3(.05,.06,.07):hu>.35?vec3(.55,.52,.45):hu>.2?vec3(.22,.04,.03):vec3(.03,.10,.09);float lx=(P.x-.6)/.26,wd=h21(vec2(floor(lx),sid+s2));float letr=bx(v,3.14,3.38,fw.y)*step(0.,lx)*step(lx,4.+7.*hu)*step(.22,fract(lx))*step(.15,wd)*(1.-.75*step(.45,fract(lx*1.+.1))*step(fract(lx),.8)*step(abs(v-3.26),.05+.05*wd));
    col=mix(col,sc2,sg);gRo=mix(gRo,.45,sg);vec3 lcx=hu>.35&&hu<.6?vec3(.05):vec3(.75,.72,.62);col=mix(col,lcx,sg*letr);gEm+=sg*uNight*(letr*lcx*1.4+sc2*.4);}
@@ -135,6 +135,7 @@ diffuseColor.rgb=clamp(col,0.,1.);gEm=clamp(gEm,0.,8.);`)
 { // söve gölgesi, temas karartması, camda karşı cephe yansıması
  reflectedLight.directDiffuse*=gSh*mix(1.,.45,gGl)*mix(1.,gAo,.45);reflectedLight.directSpecular*=gSh;reflectedLight.indirectDiffuse*=gAo;
  vec3 rv=reflect(normalize(vWp-cameraPosition),gN);float hz=.30+.16*h11(floor(vWp.x*.06+rv.x*7.)+floor(vWp.z*.06+rv.z*7.)*3.)-min(.45,max(0.,vA.y-8.)*.012);float oc=smoothstep(hz-.012,hz+.012,rv.y);
- reflectedLight.indirectSpecular*=mix(mix(1.,gAo,.7),mix(.22,1.,oc),gGl);}`);
+ reflectedLight.indirectSpecular*=mix(mix(1.,gAo,.7),mix(.22,1.,oc),gGl);
+ if(gGl>.02){vec3 vd=normalize(cameraPosition-vWp);vec4 pr=probe(vWp,rv,.0);float nv=clamp(dot(vd,gN),0.,1.),F=pow(1.-nv,5.);vec3 f0=mix(vec3(.13),clamp(col*2.2,vec3(.18),vec3(.5)),gMe/.7);reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,min(pr.rgb,vec3(9.))*(f0+(1.-f0)*F)*mix(.35,1.,gSh*.5+.5),gGl*pr.a);}}`);
   });
 }

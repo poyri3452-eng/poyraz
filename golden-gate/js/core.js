@@ -6,6 +6,11 @@ export const G = { time: 0, dt: 0, night: 0, wind: 0 };          // çerçeve du
 export const U = {                                               // paylaşılan uniform'lar
   uTime: { value: 0 }, uNight: { value: 0 }, uCam: { value: new THREE.Vector3() }, uWet: { value: 0 },
 };
+// yansıma küpü (probe.js doldurur)
+export const PR = { uProbe: { value: null }, uPp: { value: new THREE.Vector3() }, uPk: { value: 0 } };
+export const PROBE = `uniform samplerCube uProbe;uniform vec3 uPp;uniform float uPk;
+vec4 probe(vec3 wp,vec3 rv,float lod){vec3 o=wp-uPp;float d=length(o),k=uPk*(1.-smoothstep(70.,150.,d));if(k<.01)return vec4(0.);float R=max(30.,d+12.),b=dot(o,rv),t=-b+sqrt(max(0.,b*b-d*d+R*R));return vec4(textureLod(uProbe,o+rv*t,lod).rgb,k);}
+`;
 export const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const sstep = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
