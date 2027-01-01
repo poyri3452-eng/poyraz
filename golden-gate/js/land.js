@@ -1,7 +1,7 @@
 // Arazi: 6 seviyeli clipmap + gerçek yol ağından çizilen yüzey maskesi (asfalt / kaldırım / çizgi)
-import { THREE, X0, Z0, S, NX, NZ, H, U, lit, NOISE, BR, blat, clamp, hash } from './core.js';
+import { THREE, X0, Z0, S, NX, NZ, H, U, lit, NOISE, BR, blat, bx, by, bang, terrain, clamp, hash } from './core.js';
 const TM = 96, TP = 512, GUT = 8, TN = 6;                        // karo: 96 m
-export const net = { nodes: [], edges: [], adj: [], names: [], grid: new Map(), sig: new Set(), sigAt: [] };
+export const net = { nodes: [], edges: [], adj: [], names: [], grid: new Map(), sig: new Set(), sigAt: [], fill: [], fgrid: new Map() };
 
 export function buildNet(c) {
   net.names = c.names; const N = c.nodes; for (let i = 0; i < N.length; i += 2) { net.nodes.push([N[i] / 10, N[i + 1] / 10]); net.adj.push([]); }
@@ -28,6 +28,38 @@ export function buildNet(c) {
     for (const E of near(x, z)) for (const n of [E.a, E.b]) { const q = net.nodes[n], d = Math.hypot(q[0] - x, q[1] - z); if (d < bd && net.adj[n].filter(e => e.c < 6).length >= 3) { bd = d; best = n; } }
     if (best !== null) net.sig.add(best);
   }
+  fills();
+}
+// ---- yolların arasında kalan boşluklar: refüj, gişe alanı, köprü başı asfaltı
+function fills() {
+  const add = (k, p) => { const f = { k, p }, s = new Set(); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); } for (let x = Math.floor((x0 - 4) / TM); x <= Math.floor((x1 + 4) / TM); x++) for (let z = Math.floor((z0 - 4) / TM); z <= Math.floor((z1 + 4) / TM); z++) s.add(x + ',' + z); for (const q of s) { if (!net.fgrid.has(q)) net.fgrid.set(q, []); net.fgrid.get(q).push(f); } net.fill.push(f); };
+  const o = {};
+  // karşı yönlü tek yönlü çiftler (ayrılmış cadde): soldaki karşı şeridi bul
+  const opp = (x, z, dx, dz, E) => { let b = null; for (const F of near(x, z)) { if (F === E || !F.ow || F.c > 5 || F.link || F.br || F.tun) continue; const sg = F.ow < 0 ? -1 : 1; for (let i = 1; i < F.p.length; i++) { const a = F.p[i - 1], c = F.p[i], ex = c[0] - a[0], ez = c[1] - a[1], L = Math.hypot(ex, ez); if (L < .1 || Math.abs(ex * dx + ez * dz) / L < .72) continue; const same = (ex * dx + ez * dz) / L * sg > 0, t = ((x - a[0]) * ex + (z - a[1]) * ez) / L / L; if (t < -7 / L || t > 1 + 7 / L) continue; const px = a[0] + ex * t - x, pz = a[1] + ez * t - z, d = Math.hypot(px, pz); if (px * dz - pz * dx < 0) continue; const g = d - E.w / 2 - F.w / 2; if (d > 1 && g > (same ? .6 : -1) && g < (same ? 10 : 15) && (!b || g < b.g)) b = { g, w: F.w, ux: px / d, uz: pz / d, d }; } } return b; };
+  for (const E of net.edges) {
+    if (!E.ow || E.c > 5 || E.link || E.br || E.tun || E.len < 4) continue; const sg = E.ow < 0 ? -1 : 1, n = Math.ceil(E.len / 4); let p = null, miss = 0;
+    for (let i = 0; i <= n; i++) { at(E, E.len * i / n, o); const r = opp(o.x, o.z, o.dx * sg, o.dz * sg, E); if (!r) { if (++miss > 4) p = null; continue; } miss = 0; const hw = E.w / 2 - .25, q = { a: [o.x + r.ux * hw, o.z + r.uz * hw], b: [o.x + r.ux * (r.d - r.w / 2 + .25), o.z + r.uz * (r.d - r.w / 2 + .25)], g: r.g }; if (p) { const g = (p.g + q.g) / 2; add(E.c < 2 && g > 7 || g < 2.2 ? 'r' : 'w', [...p.a, ...p.b, ...q.b, ...q.a]); } p = q; }
+  }
+  // çatallarda sivri refüj uçları
+  for (let n = 0; n < net.nodes.length; n++) { const A = net.adj[n].filter(E => E.ow && E.c < 6 && !E.br && !E.tun && E.len > 6), e = (E, d) => { at(E, E.a === n ? Math.min(d, E.len) : Math.max(0, E.len - d), o); return [o.x, o.z]; }, N = net.nodes[n];
+    for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { const hi = A[i].c < 2 || A[j].c < 2, d = Math.min(hi ? 34 : 24, A[i].len, A[j].len), p = e(A[i], d), q = e(A[j], d), u = [p[0] - N[0], p[1] - N[1]], v = [q[0] - N[0], q[1] - N[1]], c = (u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v) || 1); if (c > .74) add(hi ? 'r' : 'w', [...N, ...p, ...q]); } }
+  // köprü başları: tabliye ağzından yollara kesintisiz asfalt
+  const hull = P => { P.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const h = L => { const r = []; for (const p of L) { while (r.length > 1 && (r.at(-1)[0] - r.at(-2)[0]) * (p[1] - r.at(-2)[1]) - (r.at(-1)[1] - r.at(-2)[1]) * (p[0] - r.at(-2)[0]) <= 0) r.pop(); r.push(p); } r.pop(); return r; }; return [...h(P), ...h(P.reverse())].flat(); };
+  for (const end of [1344, -1394]) {
+    const a = bang(end), mouth = [-10.2, 10.2].map(l => [bx(end) + l * Math.cos(a), end - l * Math.sin(a)]), dir = Math.sign(end), L = [];
+    for (const E of net.edges) { if (E.c > 1 && end > 0 || E.c > 5 || E.br) continue; for (const e of [0, 1]) { const q = E.p[e ? E.p.length - 1 : 0]; if (Math.hypot(q[0] - bx(end), q[1] - end) > 24 || (q[1] - end) * dir < -6) continue; L.push([E, e]); } }
+    if (end > 0) { const T = net.edges.filter(E => E.c === 0 && E.w < 4.2 && E.p[0][0] > 185 && E.p[0][0] < 285 && E.p[0][1] > 1345 && E.p[0][1] < 1452), Q = [...mouth]; for (const E of T) { E.toll = 1; for (const q of E.p) for (const k of [[-3, 0], [3, 0], [0, -3], [0, 3]]) Q.push([q[0] + k[0], q[1] + k[1]]); } const N = L.find(([E]) => E.w > 8); if (N) { const E = N[0]; for (let s = 0; s <= E.len; s += 8) { at(E, s, o); for (const k of [-1, 1]) Q.push([o.x - o.dz * k * E.w * .5, o.z + o.dx * k * E.w * .5]); } } add('r', hull(Q)); }
+    else { const Q = [...mouth]; for (const [E, e] of L) for (let s = 0; s <= Math.min(E.len, 26); s += 4) { at(E, e ? E.len - s : s, o); for (const k of [-1, 1]) Q.push([o.x - o.dz * k * E.w * .5, o.z + o.dx * k * E.w * .5]); } add('r', hull(Q)); }
+  }
+}
+// arazi köprü tabliyesinin iki ucunda yol kotuna oturur (setHeights'tan sonra, doku kurulmadan önce)
+export function seatBridge() {
+  for (const end of [1345, -1396]) {
+    const a = bang(end), d = Math.sign(end), ux = Math.sin(a) * d, uz = Math.cos(a) * d, x0 = bx(end), y = by(end);
+    for (let j = 0; j < NZ; j++) { const z = Z0 + j * S; if (Math.abs(z - end) > 130) continue; for (let i = 0; i < NX; i++) { const x = X0 + i * S; if (Math.abs(x - x0) > 130) continue; const s = (x - x0) * ux + (z - end) * uz, l = Math.abs((x - x0) * uz - (z - end) * ux), k = j * NX + i; if (s < -60 || s > 95) continue; const side = clamp((44 - l) / 24, 0, 1);
+      if (s < -5) { const lim = by(z) - .5; if (Math.abs(blat(x, z)) < 19 && H[k] > lim) H[k] = lim; continue; }
+      const f = clamp((95 - s) / 75, 0, 1), w = f * f * (3 - 2 * f) * side * side * (3 - 2 * side); H[k] += (y - .05 - H[k]) * w; } }
+  }
 }
 export const near = (x, z) => net.grid.get(Math.floor(x / TM) + ',' + Math.floor(z / TM)) || [];
 export function at(E, s, out) {                                  // kenar üzerinde nokta + yön
@@ -52,12 +84,14 @@ function trace(g, E, a = 0, b = E.len, off = 0) {
   const pt = s => { at(E, s, o); const x = o.x - o.dz * off, z = o.z + o.dx * off; first ? g.moveTo(x, z) : g.lineTo(x, z); first = false; };
   pt(a + 1e-3); for (let i = 1; i < E.s.length - 1; i++) if (E.s[i] > a && E.s[i] < b) { if (off) { pt(E.s[i] - .05); pt(E.s[i] + .05); } else g.lineTo(E.p[i][0], E.p[i][1]); } pt(b - 1e-3);
 }
-function drawRoads(g, L, marks, paths) {
+function drawFill(g, F, k) { for (const f of F) { if (f.k !== k) continue; g.beginPath(); g.moveTo(f.p[0], f.p[1]); for (let i = 2; i < f.p.length; i += 2) g.lineTo(f.p[i], f.p[i + 1]); g.closePath(); g.fill(); g.lineWidth = .3; g.stroke(); } }
+function drawRoads(g, L, marks, paths, F) {
   L = L.filter(E => !E.br).sort((a, b) => b.c - a.c); g.lineJoin = 'round';
   g.strokeStyle = '#00ff00'; g.lineCap = 'butt';
   for (const p of paths) { g.lineWidth = p.w; g.beginPath(); g.moveTo(p.p[0], p.p[1]); for (let i = 2; i < p.p.length; i += 2) g.lineTo(p.p[i], p.p[i + 1]); g.stroke(); }
   g.lineCap = 'round'; for (const E of L) if (E.sw) { g.lineWidth = E.w + E.sl + E.sr; trace(g, E, 0, E.len, (E.sr - E.sl) / 2); g.stroke(); }
-  g.strokeStyle = '#ff0000'; for (const E of L) { g.lineWidth = E.w; g.lineCap = E.c < 2 ? 'butt' : 'round'; trace(g, E); g.stroke(); }
+  g.fillStyle = g.strokeStyle = '#00ff00'; drawFill(g, F, 'w');
+  g.fillStyle = g.strokeStyle = '#ff0000'; drawFill(g, F, 'r'); for (const E of L) { g.lineWidth = E.w; g.lineCap = E.c < 2 ? 'butt' : 'round'; trace(g, E); g.stroke(); }
 }
 export class Land {
   constructor(R, A, city, q) {
@@ -98,7 +132,7 @@ export class Land {
   }
   farMask() {
     const w = 4096, h = Math.round(w * (NZ - 1) / (NX - 1)), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { alpha: false }), k = w / ((NX - 1) * S);
-    g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.setTransform(k, 0, 0, k, -X0 * k, -Z0 * k); drawRoads(g, net.edges, false, this.paths);
+    g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.setTransform(k, 0, 0, k, -X0 * k, -Z0 * k); drawRoads(g, net.edges, false, this.paths, net.fill);
     const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 4;
     const d = g.getImageData(0, 0, w, h).data, m = new Uint8Array(w * h); for (let i = 0; i < m.length; i++) m[i] = d[i * 4] > 90 ? 2 : d[i * 4 + 1] > 90 ? 1 : 0;
     return { tex: t, m, w, h, k };
@@ -106,7 +140,7 @@ export class Land {
   road(x, z) { const f = this.far, i = (x - X0) * f.k | 0, j = (z - Z0) * f.k | 0; return i < 0 || j < 0 || i >= f.w || j >= f.h ? 0 : f.m[j * f.w + i]; }
   tile(tx, tz) {
     const g = this.cx, tp = this.tp, gut = GUT * tp / TP, k = (tp - 2 * gut) / TM, key = tx + ',' + tz; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, tp, tp);
-    g.setTransform(k, 0, 0, k, gut - tx * TM * k, gut - tz * TM * k); drawRoads(g, net.grid.get(key) || [], true, this.pgrid.get(key) || []);
+    g.setTransform(k, 0, 0, k, gut - tx * TM * k, gut - tz * TM * k); drawRoads(g, net.grid.get(key) || [], true, this.pgrid.get(key) || [], net.fgrid.get(key) || []);
     const i = ((tx % TN) + TN) % TN, j = ((tz % TN) + TN) % TN, L = j * TN + i, R = this.R, gl = R.getContext(), t = R.properties.get(this.tileTex).__webglTexture;
     R.state.activeTexture(gl.TEXTURE0); R.state.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, L, tp, tp, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.cv); let src = this.cv;
@@ -157,7 +191,7 @@ float ro=smoothstep(.2,.36,slope+(nz-.5)*.12);nat=mix(nat,rk/vec3(.23,.145,.08)*
 float sn=max(gc.b,(1.-smoothstep(1.2,3.,vW.y))*(1.-urb));nat=mix(nat,D(5.,p1)*1.25*vec3(1.25,1.1,.95),smoothstep(.3,.7,sn));
 vec3 cw=mix(D(1.,vW.xz*.42),D(6.,vW.xz*.12),.45+.5*far)*vec3(1.02,1.03,1.05);vec3 cu=mix(D(6.,vW.xz*.17)*1.05,cg*.9,smoothstep(.62,.7,nz)*.8);
 vec3 cr=mix(D(0.,vW.xz*.33),D(0.,vW.xz*.061),.4+.3*far);vec3 ck=texture(dA,vec3(vW.xz*.12,8.)).rgb;cr=cr*1.55+.012;cr=mix(cr,ck*1.05,smoothstep(.42,.62,fbm(vW.xz*.016+3.))*(1.-.6*far));cr*=.86+.5*(fbm(vW.xz*.11)-.35);
-vec2 pg=floor(vW.xz/vec2(7.,4.));vec2 pf=fract(vW.xz/vec2(7.,4.));float pa=step(.93,h21(pg))*step(.12,pf.x)*step(pf.x,.8)*step(.2,pf.y)*step(pf.y,.75);cr=mix(cr,cr*.52,pa*(1.-far));cr*=1.-.35*smoothstep(.62,.8,fbm(vW.xz*.5+40.));
+vec2 pg=floor(vW.xz/vec2(7.,4.));vec2 pf=fract(vW.xz/vec2(7.,4.));float pa=step(.93,h21(pg))*step(.12,pf.x)*step(pf.x,.8)*step(.2,pf.y)*step(pf.y,.75);cr=mix(cr,cr*.84,pa*(1.-far));cr*=1.-.35*smoothstep(.62,.8,fbm(vW.xz*.5+40.));
 vec2 mg=vW.xz/23.;vec2 mo=(fract(mg)-.5-.35*(vec2(h21(floor(mg)),h21(floor(mg)+9.))-.5))*23.;float mh=length(mo);cr=mix(cr,vec3(.05,.045,.04)*(.7+.6*step(.5,fract(mo.x*9.))*step(.5,fract(mo.y*9.))),smoothstep(.37,.35,mh)*step(.45,h21(floor(mg)+3.))*(1.-far));
 if(vW.x>5205.&&vW.x<5325.&&vW.z>1935.&&vW.z<2000.){vec2 bq=vec2(vW.x/.22,vW.z/.075);bq.x+=.5*mod(floor(bq.y),2.);float mo=max(smoothstep(.93,1.,fract(bq.x)),smoothstep(.84,1.,fract(bq.y)))*smoothstep(40.,12.,dist);cr=mix(vec3(.27,.085,.05)*(.75+.5*h21(floor(bq))),vec3(.25,.22,.19),mo*.7);cr=mix(cr,vec3(.27,.09,.055),smoothstep(15.,50.,dist));urb*=.15;isG=.9;nat=cg*.8;}
 vec3 col=mix(nat,cu,urb);col=mix(col,cw,walk);col=mix(col,cr,road);col=mix(col,vec3(.42,.41,.38),edge*.3*(1.-mark));

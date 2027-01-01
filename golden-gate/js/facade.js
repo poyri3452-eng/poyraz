@@ -2,7 +2,7 @@
 import { THREE, lit, U, NOISE, PR, PROBE } from './core.js';
 import { sunDir } from './env.js';
 // San Francisco boya paleti (sRGB): çoğu beyaz, krem ve gri; arada canlı Viktoryen renkler
-const HEX = ['e9e4d8', 'dcd3bf', 'f0ede6', 'c9c7c0', 'e6dcc0', 'b9c0c2', 'ddd0b4', '8d99a1', 'ede6da', 'c7b795', 'a9b3a0', 'd9b98f', '6f7f8c', 'd8c9c0', '9a8f80', 'e3d6a4', 'f2f0ea', 'b5a48c', '55636b', 'cfd6d6', 'e8dfce', 'a8735c', '7d8f7c', 'd2cdc2'];
+const HEX = ['d9b9a8', 'dcd3bf', 'a9c3c8', 'c9c7c0', 'e6dcc0', 'b9c0c2', 'ddd0b4', '8d99a1', 'b7c9ae', 'c7b795', 'a9b3a0', 'd9b98f', '6f7f8c', 'd8c9c0', '9a8f80', 'e3d6a4', 'e6d093', 'b5a48c', '55636b', 'cfd6d6', 'e8dfce', 'a8735c', '7d8f7c', 'd2cdc2'];
 const lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
 export const PALN = HEX.length, PAL = HEX.map(h => [0, 2, 4].map(i => lin(parseInt(h.slice(i, i + 2), 16)) * .86));
 export function facadeMaterial(A) {
@@ -31,8 +31,13 @@ if(ty>7.5&&ty<8.5){ // çatı: bitüm, yama, derz
 }else if(ty>12.5&&ty<13.5){col=vec3(.022,.023,.025)*(.8+.6*dirt);gRo=.5; // demir
 }else if(ty>13.5&&ty<14.5){vec3 t=texture(fA,vec3(vWp.xz*.35+vWp.y*.35,4.)).rgb*2.;col=vec3(.34,.33,.31)*t*(.7+.5*dirt); // beton basamak
 }
-if(ty>8.5&&ty<9.5||ty>10.5&&ty<14.5)gEm+=col*uNight*vec3(1.,.6,.3)*.22;
-if(ty<7.5||ty>9.5&&ty<10.5||ty>14.5){
+if(ty>15.5&&ty<16.5){ // kiremit / arduvaz
+ float cl=step(.45,fract(s1*.37));vec2 q=vec2(vA.x/.24,vA.y/.36);float rw=floor(q.y);q.x+=cl<.5?.5*mod(rw,2.):0.;float id2=h21(vec2(floor(q.x),rw)+s2);vec3 rc=cl>.5?vec3(.40,.13,.065):fract(s1*.61)>.5?vec3(.085,.088,.095):vec3(.15,.115,.09);float t2=smoothstep(60.,18.,dist);
+ float wv=cos(6.2832*q.x),ed=smoothstep(.16,.0,fract(q.y));col=rc*(.72+.5*id2)*(.75+.4*dirt);col*=1.-t2*(.5*ed+(cl>.5?.35*smoothstep(-.3,-1.,wv):.4*smoothstep(.44,.5,abs(fract(q.x)-.5))));if(cl>.5)gN=normalize(gN+Tn*sin(6.2832*q.x)*.5*t2);gRo=.78;
+}
+if(ty>16.5){float ly=vA.y/.14,lf=fract(ly),lw=fwidth(ly);col=wall*mix(vec3(1.),texture(fA,vec3(vA.xy*.55,0.)).rgb*2.,.6)*(1.-.42*bx(lf,.88,1.02,lw*.5+.02)*smoothstep(.9,.35,lw))*(.86+.24*dirt);float vr=length(vA.xy-vec2(vA.z*.5,.75));col=mix(col,trim*.9,smoothstep(.36,.33,vr));col=mix(col,vec3(.03),smoothstep(.26,.24,vr)*(.6+.4*step(.5,fract(vA.y/.07))));gRo=.65;}
+if(ty>8.5&&ty<9.5||ty>10.5&&ty<14.5||ty>15.5)gEm+=col*uNight*vec3(1.,.6,.3)*.22;
+if(ty<7.5||ty>9.5&&ty<10.5||ty>14.5&&ty<15.5){
  float bay=0.;if(ty>9.5){bay=1.;ty=ty>14.5?1.:0.;}
  float u=vA.x,v=vA.y,L=vA.z,Ht=vA.w,front=step(.5,fr);
  float fh=ty<.5?3.3:ty<2.5?3.2:ty<3.5?3.7:ty<4.5?3.9:ty<5.5?4.1:3.;
@@ -51,7 +56,7 @@ if(ty<7.5||ty>9.5&&ty<10.5||ty>14.5){
  else{R=vec4(-9.,bw+9.,1.05,2.6);D=.5;cas=0.;K=5.;}
  if(front<.5&&bay<.5&&ty<2.5&&h21(id*3.3+s1)<.45)K=0.;
  if(K<4.5)R.w=min(R.w,fh-.36);if(R.w-R.z<.7||id.y*fh+R.w>Ht-.2||v<0.)K=0.;
- if(gnd&&bay<.5&&fr>.5&&ty<1.5&&L>3.4){float bw2=max(L,6.2),px=mod(u,bw2)-min(bw2,L)*.5;P=vec2(px,v);K=0.;cas=.13;rail=0.;
+ if(gnd&&bay<.5&&fr>.5&&ty<1.5&&L>3.4){float bw2=(L>6.2?L/max(1.,floor(L/7.+.5)):6.2),px=mod(u,bw2)-min(bw2,L)*.5;P=vec2(px,v);K=0.;cas=.13;rail=0.;
    if(px<.75&&L>4.6){K=2.;R=vec4(-2.3,.35,-4.,2.35);D=.22;}else if(px>=.75){K=3.;R=vec4(1.2,2.3,-4.,2.95);D=L>5.?.85:.3;}
    if(L<=4.6){K=3.;R=vec4(-.5,.55,-4.,2.95);D=.3;}}
  else if(gnd&&bay<.5&&fr>.5&&ty<3.5&&ty>1.5){float nn=max(1.,floor(L/4.2+.5)),sb=L/nn;P=vec2(mod(u,sb),v);K=4.;R=vec4(.22,sb-.22,.42,2.82);D=.22;cas=.08;rail=0.;vm=1.;rnd=h21(vec2(floor(u/sb),s2));}

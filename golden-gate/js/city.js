@@ -1,5 +1,6 @@
 // Şehir: 45.946 gerçek bina ayak izi; prosedürel cephe shader'ı, cumbalar, kornişler, simge yapılar
 import { THREE, X0, Z0, terrain, H, lit, U, NOISE, Geo, hash, clamp } from './core.js';
+import { WALL } from './bridge.js';
 import { facadeMaterial } from './facade.js';
 const CX = 2500, CZ = 1300, CH = 500, DC = 125;
 export const bgrid = new Map(); const BG = 32;                     // çarpışma ızgarası
@@ -12,6 +13,7 @@ export class City {
       for (let i = 0; i < n; i++, o += 4) { const x = p[i * 2] = dv.getInt16(o, true) / 5 + CX, z = p[i * 2 + 1] = dv.getInt16(o + 2, true) / 5 + CZ; cx += x; cz += z; const y = terrain(x, z); g = Math.min(g, y); gx = Math.max(gx, y); }
       this.B.push({ p, n, ty: t & 15, rf: t >> 4, h: Math.max(h, 3), mh, x: cx / n, z: cz / n, y: g, y1: gx, s: Math.floor(hash(cx, cz) * 255), s2: Math.floor(hash(cz, cx) * 255) });
     }
+    this.B = this.B.filter(b => Math.hypot(b.x - 240, b.z - 1421) > 6);          // gişe saçağı köprü modelinde kurulur
     this.mat = facadeMaterial(A); this.fine = new Map(); const chunks = new Map();
     this.B.forEach((b, id) => {
       const k = Math.floor((b.x - X0) / CH) + Math.floor((b.z - Z0) / CH) * 64; if (!chunks.has(k)) chunks.set(k, []); chunks.get(k).push(b);
@@ -25,7 +27,7 @@ export class City {
   style(b) {                                                      // 0 viktoryen 1 apartman 2 dükkân üstü 3 modern bant 4 cam kule 5 tuğla/endüstri 6 otopark
     if (b.st !== undefined) return b.st; const h = b.h, a = this.area(b); let t = b.ty;
     if (t === 6) return b.st = 6; if (t === 5) return b.st = 5; if (h > 75) return b.st = b.s < 150 ? 4 : 3; if (h > 38) return b.st = b.s < 90 ? 4 : b.s < 190 ? 3 : 1;
-    if (t === 4) return b.st = b.s < 120 ? 3 : 5; if (t === 3 || t === 7) return b.st = 2; if (t === 2) return b.st = 0; if (a > 900) return b.st = b.s < 110 ? 5 : b.s < 180 ? 3 : 2;
+    if (t === 4) return b.st = b.s < 120 ? 3 : 5; if (t === 3 || t === 7) return b.st = 2; if (h < 10 && a > 420) return b.st = b.s < 120 ? 2 : b.s < 200 ? 5 : 3; if (t === 2) return b.st = 0; if (a > 900) return b.st = b.s < 110 ? 5 : b.s < 180 ? 3 : 2;
     return b.st = h < 14.5 ? (b.s < 185 ? 0 : 1) : h < 22 ? (b.s < 110 ? 0 : 1) : b.s < 60 ? 5 : 1;
   }
   area(b) { if (b.ar) return b.ar; let a = 0; for (let i = 0; i < b.n; i++) { const j = (i + 1) % b.n; a += b.p[i * 2] * b.p[j * 2 + 1] - b.p[j * 2] * b.p[i * 2 + 1]; } b.sg = a > 0 ? 1 : -1; return b.ar = Math.abs(a / 2); }
@@ -36,7 +38,7 @@ export class City {
       const st = this.style(b), y0 = b.y + b.mh, y1 = b.y + b.h, base = b.mh > 1 ? y0 : Math.min(b.y1 + .1, b.y + 2.8); this.area(b); b.base = base; b.fr = []; const yb = b.mh > 1 ? y0 : b.y - 1.5;
       for (let i = 0; i < b.n; i++) {
         const j = (i + 1) % b.n, ax = b.p[i * 2], az = b.p[i * 2 + 1], cx = b.p[j * 2], cz = b.p[j * 2 + 1], l = Math.hypot(cx - ax, cz - az); if (l < .05) continue; const nx = (cz - az) / l * b.sg, nz = -(cx - ax) / l * b.sg, mx = (ax + cx) / 2, mz = (az + cz) / 2;
-        let f = 0; if (l > 1.2) for (const r of [2.5, 5, 8]) if (this.land.road(mx + nx * r, mz + nz * r)) { f = 1; break; } b.fr.push(f);
+        let f = 0; if (l > 1.2) for (const t of l > 9 ? [0, -.3, .3] : [0]) { for (const r of [2.5, 5, 8, 11]) if (this.land.road(mx + (cx - ax) * t + nx * r, mz + (cz - az) * t + nz * r)) { f = 1; break; } if (f) break; } b.fr.push(f);
         const q0 = v(ax, yb, az, nx, 0, nz, 0, yb - base, l, y1 - base, st, b.s, b.s2, f), q1 = v(cx, yb, cz, nx, 0, nz, l, yb - base, l, y1 - base, st, b.s, b.s2, f), q2 = v(cx, y1, cz, nx, 0, nz, l, y1 - base, l, y1 - base, st, b.s, b.s2, f), q3 = v(ax, y1, az, nx, 0, nz, 0, y1 - base, l, y1 - base, st, b.s, b.s2, f);
         b.sg > 0 ? I.push(q0, q2, q1, q0, q3, q2) : I.push(q0, q1, q2, q0, q2, q3);
       }
@@ -59,7 +61,14 @@ export class City {
         let tx = (cx - ax) / l, tz = (cz - az) / l; const nx = tz * b.sg, nz = -tx * b.sg; let ox = ax, oz = az; if (b.sg > 0) { ox = cx; oz = cz; tx = -tx; tz = -tz; }   // dışarıdan bakınca soldan sağa
         const pt = (u, y, d) => [ox + tx * u + nx * d, y, oz + tz * u + nz * d], n = [nx, 0, nz];
         const slab = (u0, u1, y, h, d, t) => { q(pt(u0, y, d), pt(u1, y, d), pt(u1, y + h, d), pt(u0, y + h, d), n, [0, 0, 1, 0, 1, 1, 0, 1], H0, l, t, b, 0); q(pt(u0, y + h, d), pt(u1, y + h, d), pt(u1, y + h, -.3), pt(u0, y + h, -.3), [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], H0, l, t, b, 0); q(pt(u0, y, -.02), pt(u1, y, -.02), pt(u1, y, d), pt(u0, y, d), [0, -1, 0], [0, 0, 1, 0, 1, 1, 0, 1], H0, l, t, b, 0); q(pt(u0, y, -.02), pt(u0, y, d), pt(u0, y + h, d), pt(u0, y + h, -.02), [-tx, 0, -tz], [0, 0, 1, 0, 1, 1, 0, 1], H0, l, t, b, 0); q(pt(u1, y, d), pt(u1, y, -.02), pt(u1, y + h, -.02), pt(u1, y + h, d), [tx, 0, tz], [0, 0, 1, 0, 1, 1, 0, 1], H0, l, t, b, 0); };
-        if (st < 3 || st === 5) { slab(-.12, l + .12, y1 - .55, .75, .48, 9); slab(-.05, l + .05, y1 - .95, .4, .22, 9); if (st === 0) for (let u = .3; u < l - .2; u += .48) slab(u, u + .13, y1 - .86, .3, .36, 9); }
+        const roof = st === 0 && b.h < 13 && l > 4 && l < 14 && b.ar < 420 ? b.s2 % 5 : 9;
+        if (roof === 1 || roof === 2) {                         // kiremit saçak (Sunset / Marina tipi)
+          const a = y1 - .55, t = y1 + .95, k = [[0, 0, 1, 0, 1, 1, 0, 1]][0], uv = [0, 0, l, 0, l, 1.9, 0, 1.9]; q(pt(-.1, a, .62), pt(l + .1, a, .62), pt(l + .1, t, -.9), pt(-.1, t, -.9), [nx * .7, .71, nz * .7], uv, H0, l, 16, b, 0); q(pt(-.1, a - .14, .62), pt(l + .1, a - .14, .62), pt(l + .1, a, .62), pt(-.1, a, .62), n, k, H0, l, 9, b, 0); q(pt(-.1, a - .14, -.02), pt(l + .1, a - .14, -.02), pt(l + .1, a - .14, .62), pt(-.1, a - .14, .62), [0, -1, 0], k, H0, l, 9, b, 0); q(pt(l + .1, t, -.9), pt(-.1, t, -.9), pt(-.1, y1 - .1, -1.6), pt(l + .1, y1 - .1, -1.6), [-nx * .5, .8, -nz * .5], uv, H0, l, 16, b, 0);
+          for (const u of [-.1, l + .1]) { const s = u < 0 ? -1 : 1; q(pt(u, a - .14, .62), pt(u, a, .62), pt(u, t, -.9), pt(u, a - .14, -.02), [tx * s, 0, tz * s], k, H0, l, 9, b, 0); } }
+        else if (roof === 3 || roof === 4) {                    // üçgen alınlık + kısa beşik çatı
+          const a = y1 - .25, t = a + Math.min(2.6, l * (roof === 3 ? .36 : .24)), m = l / 2, B = -Math.min(7, 3 + l * .5), o = .38, V = y1 - b.base, uv = [0, 0, 1, 0, 1, 1, 0, 1]; q(pt(0, a, .02), pt(l, a, .02), pt(m, t, .02), pt(m, t, .02), n, [0, 0, l, 0, m, t - a, m, t - a], H0, l, 17, b, 0);
+          for (const s of [-1, 1]) { const e = s < 0 ? -.3 : l + .3, ey = a - .12, sl = Math.hypot(m, t - a), N1 = [tx * s * (t - a) / sl, m / sl, tz * s * (t - a) / sl]; q(pt(e, ey, o), pt(m, t + .06, o), pt(m, t + .06, B), pt(e, ey, B), N1, [0, 0, 0, sl, -B, sl, -B, 0], H0, l, 16, b, 0); q(pt(e, ey - .2, o), pt(m, t - .14, o), pt(m, t + .06, o), pt(e, ey, o), n, uv, H0, l, 9, b, 0); q(pt(e, ey - .02, o), pt(m, t + .03, o), pt(m, t + .03, .0), pt(e, ey - .02, .0), [0, -1, 0], uv, H0, l, 9, b, 0); } q(pt(0, a, B + .1), pt(l, a, B + .1), pt(m, t, B + .1), pt(m, t, B + .1), [-nx, 0, -nz], [0, 0, l, 0, m, t - a, m, t - a], H0, l, 17, b, 0); }
+        else if (st < 3 || st === 5) { slab(-.12, l + .12, y1 - .55, .75, .48, 9); slab(-.05, l + .05, y1 - .95, .4, .22, 9); if (st === 0) for (let u = .3; u < l - .2; u += .48) slab(u, u + .13, y1 - .86, .3, .36, 9); }
         const fh = FH(st, H0), cw = l / Math.max(1, Math.floor(l / (st === 0 ? 1.9 : 2.7) + .5)), esc = st === 1 && b.s2 < 95 || st === 5 && b.s2 < 130; if (st <= 1 && H0 > 6.2 && !esc) {                    // cumbalar
           const per = st === 0 ? 4 : 2, wd = st === 0 ? 2 * cw - .36 : cw + .3, dp = .92, nc = Math.round(l / cw), top = y1 - (st === 0 ? 1.0 : 1.5), bot = b.base + fh + .12; for (let c0 = nc >= per ? 1 : 0; c0 + (st === 0 ? 2 : 1) <= nc; c0 += per) { if (nc < (st === 0 ? 2 : 2)) break;
             const c = (c0 + (st === 0 ? 1 : .5)) * cw, u = [c - wd / 2, c - wd / 2 + .68, c + wd / 2 - .68, c + wd / 2], d = [0, dp, dp, 0], V = bot - b.base, V1 = top - b.base;
@@ -90,7 +99,7 @@ export class City {
         for (let f = 1; f * fh + yt < H0 - .2; f++) for (let k = 0; k < nc; k++) { const c = (k + .5) * cw, y = b.base + f * fh; if (c - hw < .15) continue; box(c - hw - .17, c + hw + .17, y + yb - .13, y + yb - .03, 0, .13, st === 5 ? 14 : 9);
           if (st === 0) { box(c - hw - .13, c - hw - .01, y + yb - .03, y + yt, 0, .05, 9); box(c + hw + .01, c + hw + .13, y + yb - .03, y + yt, 0, .05, 9); box(c - hw - .13, c + hw + .13, y + yt, y + yt + .16, 0, .06, 9); box(c - hw - .21, c + hw + .21, y + yt + .16, y + yt + .24, 0, .17, 9); } else if (st !== 1 || b.s % 2) box(c - hw - .12, c + hw + .12, y + yt + .02, y + yt + .15, 0, .06, st === 5 ? 14 : 9); }
         // giriş basamakları + saçak
-        if (st < 2 && l > 3.4) { const bw2 = Math.max(l, 6.2), c0 = Math.min(bw2, l) / 2, dc = l > 4.6 ? c0 + 1.75 : c0 + .02; for (let s = 0; s + 3 < l || s === 0; s += bw2) { const u = s + dc; if (u + .8 > l) break; const yy = terrain(ax + tx * u + nx * .5, az + tz * u + nz * .5); let k = 0; for (let y = b.base - .02; y > yy - .3 && k < 9; y -= .17, k++) box(u - .72, u + .72, yy - .6, y, 0, .28 * (k + 1), 14); box(u - .8, u + .8, b.base + 3.02, b.base + 3.16, 0, .42, 9); box(u - .8, u + .8, b.base + 3.16, b.base + 3.22, 0, .5, 9); } }
+        if (st < 2 && l > 3.4) { const bw2 = l > 6.2 ? l / Math.max(1, Math.floor(l / 7 + .5)) : 6.2, c0 = Math.min(bw2, l) / 2, dc = l > 4.6 ? c0 + 1.75 : c0 + .02; for (let s = 0; s + 3 < l || s === 0; s += bw2) { const u = s + dc; if (u + .8 > l) break; const yy = terrain(ax + tx * u + nx * .5, az + tz * u + nz * .5); let k = 0; for (let y = b.base - .02; y > yy - .3 && k < 9; y -= .17, k++) box(u - .72, u + .72, yy - .6, y, 0, .28 * (k + 1), 14); box(u - .8, u + .8, b.base + 3.02, b.base + 3.16, 0, .42, 9); box(u - .8, u + .8, b.base + 3.16, b.base + 3.22, 0, .5, 9); } }
         if (l > 4.5) box(.06, .15, b.base - 1, y1 - .9, .02, .11, st === 0 ? 9 : 12);                       // yağmur borusu
         // San Francisco yangın merdiveni
         const esc = st === 1 && b.s2 < 95 || st === 5 && b.s2 < 130; if (esc && !esc0 && l > 5 && H0 > 8) { esc0 = 1; const c = (Math.floor(nc / 2) + .5) * cw, u0 = c - 1.35, u1 = c + 1.35, dp = 1.05; for (let f = 1; f * fh + 2.6 < H0; f++) { const y = b.base + f * fh + .5; for (let k = 0; k < 7; k++) box(u0, u1, y, y + .025, .04 + k * .15, .1 + k * .15, 13); box(u0, u1, y - .05, y + .05, dp - .03, dp + .01, 13); for (const h of [.45, .92]) { box(u0, u1, y + h, y + h + .035, dp - .02, dp + .015, 13); box(u0, u0 + .03, y + h, y + h + .035, 0, dp, 13); box(u1 - .03, u1, y + h, y + h + .035, 0, dp, 13); } for (let k = 0; k <= 16; k++) { const u = u0 + (u1 - u0 - .02) * k / 16; box(u, u + .018, y, y + .92, dp - .01, dp + .008, 13); } for (const u of [u0, u1 - .03]) for (let k = 1; k < 6; k++) box(u, u + .018, y, y + .92, dp * k / 6, dp * k / 6 + .018, 13);
@@ -108,6 +117,7 @@ export class City {
     for (const [k, m] of this.det) { const [i, j] = k.split(',').map(Number); if (Math.hypot(i - cx, j - cz) > r + 2) { if (m) { this.group.remove(m); m.geometry.dispose(); } this.det.delete(k); } }
   }
   landmarks() {
+    for (const e of WALL) { const S = new Set(); for (const i of [0, 2]) for (const a of [-3, 3]) for (const b of [-3, 3]) S.add(Math.floor((e[i] + a) / BG) * 4096 + Math.floor((e[i + 1] + b) / BG)); for (const q of S) { if (!bgrid.has(q)) bgrid.set(q, []); bgrid.get(q).push(e); } }
     const g = new Geo(), W = [.62, .60, .56], n4 = new THREE.Matrix4(); const T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
     { const x = 6658, z = 2745, y = terrain(x, z); g.add(new THREE.CylinderGeometry(1.2, 33, 212, 4, 53, true).rotateY(Math.PI / 4 + .14), T(x, y + 112, z), W); g.add(new THREE.CylinderGeometry(.15, 1.9, 48, 4).rotateY(Math.PI / 4 + .14), T(x, y + 236, z), [.75, .76, .78]); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .14; if (i % 2) g.box(x + Math.sin(a) * 9, y + 150, z + Math.cos(a) * 9, 5, 60, 5, W); } for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283; g.bar([x + Math.cos(a) * 25, y - 1, z + Math.sin(a) * 25], [x + Math.cos(a + .15) * 22.5, y + 11, z + Math.sin(a + .15) * 22.5], 1.2, 1.2, W); } }
     { const x = 6390, z = 1945, y = terrain(x, z), c = [.70, .67, .6]; g.add(new THREE.CylinderGeometry(5.3, 5.8, 54, 28), T(x, y + 30, z), c); for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283; g.box(x + Math.cos(a) * 5.7, y + 29, z + Math.sin(a) * 5.7, .7, 52, .7, c); if (i % 2) g.box(x + Math.cos(a) * 5.2, y + 60, z + Math.sin(a) * 5.2, .9, 7, .9, c); } g.add(new THREE.CylinderGeometry(5.6, 5.6, 1.4, 28), T(x, y + 64, z), c); g.box(x, y + 2, z, 19, 7, 19, c); }

@@ -1,7 +1,7 @@
 // Dünya kurulumu — oyun ve test sahnesi ortak kullanır
 import { THREE, loadBin, loadJSON, loadImg, pixels, setHeights, setCSM, BR, U } from './core.js';
 import { CSM } from '../lib/CSM.js';
-import { Land, buildNet } from './land.js';
+import { Land, buildNet, seatBridge } from './land.js';
 import { City } from './city.js';
 import { buildBridge, setLampNight } from './bridge.js';
 import { Env, Water, TODS, sunDir } from './env.js';
@@ -18,7 +18,7 @@ export async function boot(canvas, q, say = () => { }) {
   const L = ['road', 'walk', 'grass', 'dry', 'rock', 'sand', 'conc', 'plas', 'crk'], D = 'tex/t_';
   const F = ['sid', 'stu', 'br1', 'br2', 'bit'];
   const [hi, city, bld, tb, tj, sat, gr, tm, lv, ...rest] = await Promise.all([loadImg('data/height.png'), loadJSON('data/city.json'), loadBin('data/bld_b64.json'), loadBin('data/trees_b64.json'), loadJSON('data/trees.json'), loadImg('tex/sat.jpg'), loadImg('tex/ground.jpg'), loadImg('tex/trees.png'), loadImg('tex/leaves.webp'), ...L.map(k => loadImg(D + k + '_d.jpg')), ...L.map(k => loadImg(D + k + '_n.jpg')), ...['gold', 'day', 'set', 'night'].map(k => loadImg('tex/sky_' + k + '.jpg')), ...F.map(k => loadImg(D + k + '_d.jpg')), ...F.map(k => loadImg(D + k + '_n.jpg'))]);
-  await models; const wait = () => new Promise(r => setTimeout(r, 0)); say('Arazi oluşturuluyor'); await wait(); setHeights(hi); Object.assign(BR, { cx: city.bridge.cx, hy: city.bridge.hy });
+  await models; const wait = () => new Promise(r => setTimeout(r, 0)); say('Arazi oluşturuluyor'); await wait(); setHeights(hi); Object.assign(BR, { cx: city.bridge.cx, hy: city.bridge.hy }); seatBridge();
   const arr = (imgs, srgb, sz = q > 1 ? 1024 : 512) => { const L = imgs, d = new Uint8Array(sz * sz * 4 * L.length); imgs.forEach((im, i) => d.set(pixels(im, sz, sz), i * sz * sz * 4)); const t = new THREE.DataArrayTexture(d, sz, sz, L.length); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = q > 1 ? 8 : 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
   const A = { sat, ground: gr, leaves: lv, trees: tj, treesBin: tb, treeMap: pixels(tm), dA: arr(rest.slice(0, L.length), 1), nA: arr(rest.slice(L.length, L.length * 2)), fA: arr(rest.slice(-10, -5), 1, 512), fN: arr(rest.slice(-5), 0, 512) };
   say('Sokaklar çiziliyor'); await wait(); buildNet(city); cutEnds(city); const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, .35, 24000); camera.position.set(200, 80, 1500);

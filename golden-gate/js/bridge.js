@@ -2,6 +2,7 @@
 import { THREE, Geo, BR, bx, by, bang, terrain, lit, U, NOISE, clamp } from './core.js';
 const O = [.47, .070, .034];                                     // International Orange #C0362C (doğrusal)
 const HC = 13.7;                                                  // kablo ekseni
+export const WALL = [];                                         // gişe adalarının çarpışma kenarları
 export function buildBridge(A) {
   const grp = new THREE.Group(), steel = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .0 }), 'steel', s => {
     s.uniforms.uNight = U.uNight; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;varying vec3 vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{mat4 mm=modelMatrix;\n#ifdef USE_INSTANCING\nmm=mm*instanceMatrix;\n#endif\nvWp=(mm*vec4(position,1.)).xyz;vWn=mat3(mm)*normal;}');
@@ -118,6 +119,13 @@ export function buildBridge(A) {
     for (const sd of [-1, 1]) for (let z = -1396; z < 1340; z += 10) { const a = P(z, sd * 13.42, by(z) + .3), b = P(z + 10, sd * 13.42, by(z + 10) + .3); p.push(...a, ...b, b[0], b[1] + 1.12, b[2], a[0], a[1] + 1.12, a[2]); u.push(0, 0, 8, 0, 8, 1, 0, 1); for (let q = 0; q < 4; q++) n.push(-sd, 0, 0); id.push(k, k + 1, k + 2, k, k + 2, k + 3); k += 4; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(id);
     grp.add(new THREE.Mesh(g, lit(new THREE.MeshStandardMaterial({ color: new THREE.Color(...O), map: t, alphaTest: .4, side: THREE.DoubleSide, roughness: .6, alphaToCoverage: true }), 'pick'))); }
+  // ---- uç babaları + gişe saçağı ve kulübeler
+  { const g = new Geo(), con = [.43, .41, .37], wh = [.62, .62, .58], gl = [.03, .04, .045];
+    for (const z of [1342.5, -1393]) { const a = bang(z), c = Math.cos(a), s = Math.sin(a), R = [c, 0, s, 0, 1, 0, -s, 0, c]; for (const sd of [-1, 1]) for (const l of [BR.ROAD + .25, HC]) { const p = P(z, sd * l, by(z)); g.box(p[0], p[1] + .75, p[2], .7, 2.3, 1.8, con, R); g.box(p[0], p[1] + 1.95, p[2], .86, .16, 1.96, con, R); } }
+    const cx = 247, cz = 1411, ax = .764, az = -.645, R = [ax, 0, -az, 0, 1, 0, az, 0, ax], y = terrain(cx, cz), at2 = (u, w) => [cx + ax * u - az * w, cz + az * u + ax * w], B = (u, w, h, sx, sy, sz, c) => { const p = at2(u, w); g.box(p[0], y + h, p[1], sx, sy, sz, c, R); };
+    B(-1, 0, 6.1, 38, .9, 9.5, O); B(-1, 0, 6.65, 39, .18, 10.3, wh); B(-1, 0, 5.6, 37, .12, 9, wh);
+    for (const u of [-19.1, -14.5, -9.85, -5.5, -1.35, 2.85, 7.1, 11.8, 17]) { for (const sd of [-.6, .6]) for (const w of [-7.5, -2.5, 2.5]) WALL.push([...at2(u + sd, w), ...at2(u + sd, w + 5), y + 6]); for (const w of [-7.5, 7.5]) WALL.push([...at2(u - .6, w), ...at2(u + .6, w), y + 6]); B(u, 0, .1, 1.35, .26, 15, con); B(u, 0, 2.9, .32, 5.5, .5, O); if (u < 16) { B(u, 2.2, .75, 1.15, 1.2, 2.3, wh); B(u, 2.2, 1.85, 1.1, 1, 2.2, gl); B(u, 2.2, 2.45, 1.35, .2, 2.6, O); } for (const w of [-7.2, 7.2]) B(u, w, .65, .5, 1, .5, [.55, .36, .03]); if (u < 16) B(u + 2.2, 4.8, 6.1, 1.5, .8, .1, gl); }
+    add(g); }
   // ---- paslanmaz çelik güvenlik ağı (2024): tabliyenin 6 m altında, 6 m dışarı
   { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.strokeStyle = '#fff'; x.lineWidth = 5; for (let i = -1; i < 3; i++) { x.beginPath(); x.moveTo(i * 64, 0); x.lineTo(i * 64 + 128, 128); x.moveTo(i * 64 + 128, 0); x.lineTo(i * 64, 128); x.stroke(); }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; const p = [], u = [], n = [], id = [], g = new Geo(), gr = [.33, .34, .34]; let k = 0;
